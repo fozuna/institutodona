@@ -90,9 +90,17 @@ class TreinamentoDocumentService
                 $endTime = '';
             }
         }
-        $dataExecucao = $startDateTime !== '' ? DateHelper::formatDateTime($startDateTime) : '';
+        // treinamentos_agenda.data/data_fim são preenchidos sem conversão a
+        // partir do <input type="datetime-local"> do formulário (ver
+        // TreinamentosController::normalizeDateTimeLocal) - ou seja, já
+        // armazenam o horário local (America/Campo_Grande) tal como digitado,
+        // não UTC. Repassar a timezone de origem evita que DateHelper (cujo
+        // padrão assume armazenamento em UTC, correto para timestamps técnicos
+        // como encerrado_em/criado_em via NOW()) subtraia ~4h indevidamente
+        // deste campo especificamente.
+        $dataExecucao = $startDateTime !== '' ? DateHelper::formatDateTime($startDateTime, 'd/m/Y H:i', DateHelper::APP_TIMEZONE) : '';
         if ($startDateTime !== '' && $endDateTime !== '') {
-            $dataExecucao .= ' até ' . DateHelper::formatDateTime($endDateTime);
+            $dataExecucao .= ' até ' . DateHelper::formatDateTime($endDateTime, 'd/m/Y H:i', DateHelper::APP_TIMEZONE);
         }
         $instrutor = (string)($agenda['instrutor'] ?: ($agenda['responsavel_nome'] ?? ''));
         $local = (string)($agenda['local'] ?? '');
@@ -264,6 +272,18 @@ class TreinamentoDocumentService
 
     public function renderCertificatePdf(array $treinamento, array $agenda, array $participant): string
     {
+        return $this->renderPdf($this->buildCertificateHtml($treinamento, $agenda, $participant), 'A4', 'landscape');
+    }
+
+    /**
+     * Monta o HTML do certificado (extraído de renderCertificatePdf() para que
+     * testes possam validar o conteúdo textual real - ex.: presença do texto
+     * de template_certificado - sem precisar decodificar/descompactar o
+     * stream de um PDF já renderizado, cuja codificação de fonte não preserva
+     * texto ASCII literal).
+     */
+    public function buildCertificateHtml(array $treinamento, array $agenda, array $participant): string
+    {
         $numero = (string)($participant['certificado_numero'] ?? '');
         $codigo = (string)($participant['certificado_codigo'] ?? '');
         $branding = ReportBranding::aplicarBrandingRelatorio('pdf', [
@@ -275,12 +295,40 @@ class TreinamentoDocumentService
         $logoUri = (string)($branding['logo_uri'] ?? '');
         $logo = $logoUri !== '' ? '<img src="' . $this->e($logoUri) . '" class="cert-logo" alt="Logo" />' : '';
 
-        $quando = DateHelper::formatDateTime((string)($agenda['data'] ?? ''));
+        // Item 04 (LISTA DE CORREÇÕES - VIVA+): treinamentos_agenda.data/data_fim
+        // guardam o horário local (America/Campo_Grande) já digitado no
+        // formulário, sem conversão (ver normalizeDateTimeLocal() no
+        // controller) - não UTC. DateHelper::formatDateTime() assume por
+        // padrão que o valor armazenado está em UTC (correto para timestamps
+        // técnicos como "Gerado em", poucas linhas abaixo, que usa
+        // DateHelper::now()) e subtraía ~4h ao exibir estas datas de
+        // realização do treinamento. Passar a timezone de origem corrige a
+        // interpretação sem alterar o padrão global de DateHelper nem afetar
+        // campos que realmente armazenam UTC.
+        $quando = DateHelper::formatDateTime((string)($agenda['data'] ?? ''), 'd/m/Y H:i', DateHelper::APP_TIMEZONE);
         if (!empty($agenda['data_fim'])) {
-            $quando .= ' até ' . DateHelper::formatDateTime((string)($agenda['data_fim'] ?? ''));
+            $quando .= ' até ' . DateHelper::formatDateTime((string)($agenda['data_fim'] ?? ''), 'd/m/Y H:i', DateHelper::APP_TIMEZONE);
         }
         $instrutor = (string)($agenda['instrutor'] ?: ($treinamento['assinatura_responsavel'] ?? $agenda['responsavel_nome'] ?? ''));
         $assinatura = (string)($treinamento['assinatura_responsavel'] ?? $agenda['responsavel_nome'] ?? 'Responsável');
+
+        // Item 03 (LISTA DE CORREÇÕES - VIVA+): "Template do Certificado" é a
+        // mensagem principal personalizável (ver app/views/treinamentos/form_fields.php,
+        // rotulo "Template do Certificado" / "Permite personalizar a mensagem
+        // principal exibida no certificado"). O valor chegava a ser calculado
+        // em $branding['header_subtitle'] mas nunca era inserido no HTML deste
+        // certificado (só wrapHtml(), usado pelos DEMAIS relatórios deste
+        // serviço, renderiza header_subtitle) - o texto configurado pelo
+        // cliente era descartado silenciosamente. Quando preenchido, substitui
+        // a frase padrão "participou do treinamento..."; carga horária e data
+        // continuam preservadas na tabela de metadados abaixo, independente do
+        // texto escolhido.
+        $templateCertificado = trim((string)($treinamento['template_certificado'] ?? ''));
+        $corpoCertificado = $templateCertificado !== ''
+            ? nl2br($this->e($templateCertificado), false)
+            : 'participou do treinamento <strong>' . $this->e((string)($agenda['treinamento_nome'] ?? '')) . '</strong>, '
+                . 'com carga horária de <strong>' . $this->e((string)($agenda['carga_horaria'] ?? '0')) . ' hora(s)</strong>, '
+                . 'previsto para <strong>' . $this->e($quando) . '</strong>.';
 
         // Correção da regressão introduzida em d2dde64 (29/05/2026): a versão
         // anterior usava `.page`/`.certificate` com `width:100%;height:100%`
@@ -331,12 +379,19 @@ class TreinamentoDocumentService
             . $logo . '<div class="certificate-title">Certificado</div>'
             . '<div class="certificate-subtitle">Certificamos que</div>'
             . '<div class="certificate-name">' . $this->e((string)($participant['colaborador_nome'] ?? '')) . '</div>'
-            . '<div class="certificate-body">'
-            . 'participou do treinamento <strong>' . $this->e((string)($agenda['treinamento_nome'] ?? '')) . '</strong>, '
-            . 'com carga horária de <strong>' . $this->e((string)($agenda['carga_horaria'] ?? '0')) . ' hora(s)</strong>, '
-            . 'previsto para <strong>' . $this->e($quando) . '</strong>.'
-            . '</div>'
-            . '<table class="certificate-meta"><tr>'
+            . '<div class="certificate-body">' . $corpoCertificado . '</div>'
+            . '<table class="certificate-meta">'
+            // Quando o texto personalizado substitui a frase padrão, treinamento/carga
+            // horária/data deixam de aparecer no corpo - preserva-os aqui. Quando não
+            // há personalização, a frase padrão já traz essas informações, então estas
+            // linhas extras seriam redundantes (e, com nomes de treinamento longos,
+            // estourariam o layout de 1 página validado pelo teste de regressão).
+            . ($templateCertificado !== '' ? (
+                '<tr><td><strong>Treinamento:</strong> ' . $this->e((string)($agenda['treinamento_nome'] ?? '')) . '</td>'
+                . '<td><strong>Carga horária:</strong> ' . $this->e((string)($agenda['carga_horaria'] ?? '0')) . ' hora(s)</td></tr>'
+                . '<tr><td colspan="2"><strong>Data:</strong> ' . $this->e($quando) . '</td></tr>'
+            ) : '')
+            . '<tr>'
             . '<td><strong>Instrutor/Responsável:</strong> ' . $this->e($instrutor) . '</td>'
             . '<td><strong>Número:</strong> ' . $this->e($numero) . '</td>'
             . '</tr><tr>'
@@ -347,7 +402,7 @@ class TreinamentoDocumentService
             . '</div>'
             . '</body></html>';
 
-        return $this->renderPdf($html, 'A4', 'landscape');
+        return $html;
     }
 
     private function summaryCard(string $label, string $value): string

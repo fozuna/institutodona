@@ -22,7 +22,7 @@
     <div class="body">
       concluiu o treinamento <strong><?= htmlspecialchars((string)($agenda['treinamento_nome'] ?? '')) ?></strong>,
       com carga horária de <strong><?= htmlspecialchars((string)($agenda['carga_horaria'] ?? '')) ?> hora(s)</strong>,
-      realizado em <strong><?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($agenda['data'] ?? ''))) ?></strong>,
+      realizado em <strong><?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($agenda['data'] ?? ''), 'd/m/Y H:i', \App\Core\DateHelper::APP_TIMEZONE)) ?></strong>,
       na unidade <strong><?= htmlspecialchars((string)($agenda['unidade_nome'] ?? '')) ?></strong>.
     </div>
     <div class="footer">

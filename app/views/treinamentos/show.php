@@ -762,9 +762,9 @@
               <?php foreach ($agendas as $agenda): ?>
                 <tr class="border-b">
                   <td class="p-2">
-                    <div><?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)$agenda['data'])) ?></div>
+                    <div><?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)$agenda['data'], 'd/m/Y H:i', \App\Core\DateHelper::APP_TIMEZONE)) ?></div>
                     <?php if (!empty($agenda['data_fim'])): ?>
-                      <div class="text-xs text-gray-500">até <?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)$agenda['data_fim'])) ?></div>
+                      <div class="text-xs text-gray-500">até <?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)$agenda['data_fim'], 'd/m/Y H:i', \App\Core\DateHelper::APP_TIMEZONE)) ?></div>
                     <?php endif; ?>
                   </td>
                   <td class="p-2"><?= htmlspecialchars((string)$agenda['unidade_nome']) ?></td>
@@ -794,7 +794,7 @@
                                 class="px-3 py-1 rounded bg-white border border-red-300 text-red-700"
                                 data-agenda-delete
                                 data-id="<?= (int)$agenda['id'] ?>"
-                                data-data="<?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($agenda['data'] ?? ''))) ?>">
+                                data-data="<?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($agenda['data'] ?? ''), 'd/m/Y H:i', \App\Core\DateHelper::APP_TIMEZONE)) ?>">
                           Excluir
                         </button>
                       <?php endif; ?>
@@ -835,7 +835,7 @@
               <div class="text-sm text-gray-600"><?= htmlspecialchars((string)($row['funcao_nome'] ?? '—')) ?> • <?= htmlspecialchars((string)($row['setor_nome'] ?? '—')) ?></div>
               <div class="flex items-center justify-between mt-2">
                 <span class="px-2 py-1 rounded-full text-xs <?= ($row['status'] ?? '') === 'concluido' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700' ?>"><?= htmlspecialchars(strtoupper((string)$row['status'])) ?></span>
-                <span class="text-xs text-gray-500"><?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($row['ultima_conclusao'] ?? ''))) ?: 'Sem conclusão' ?></span>
+                <span class="text-xs text-gray-500"><?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($row['ultima_conclusao'] ?? ''), 'd/m/Y H:i', \App\Core\DateHelper::APP_TIMEZONE)) ?: 'Sem conclusão' ?></span>
               </div>
             </div>
           <?php endforeach; ?>

@@ -3,7 +3,7 @@
   <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
     <div>
       <h1 class="text-2xl font-bold"><?= htmlspecialchars($pageTitle ?? 'Lista de Presença') ?></h1>
-      <p class="text-sm text-gray-600"><?= htmlspecialchars($agenda['treinamento_nome'] ?? '') ?> • <?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($agenda['data'] ?? ''))) ?></p>
+      <p class="text-sm text-gray-600"><?= htmlspecialchars($agenda['treinamento_nome'] ?? '') ?> • <?= htmlspecialchars(\App\Core\DateHelper::formatDateTime((string)($agenda['data'] ?? ''), 'd/m/Y H:i', \App\Core\DateHelper::APP_TIMEZONE)) ?></p>
       <p class="text-xs text-gray-500 mt-1">Presença confirmada e certificado emitido possuem status independentes.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">

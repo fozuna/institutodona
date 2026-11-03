@@ -108,7 +108,7 @@ $pageWindowEnd = min($totalPages, $page + 2);
         $periodicidade = \App\Models\TreinamentoModel::periodicidadeOptions()[$item['periodicidade'] ?? 'avulso'] ?? 'Avulso';
         $dataLabel = (string)($item['data_referencia_rotulo'] ?? 'Data');
         $dataValue = !empty($item['data_referencia'])
-            ? DateHelper::formatDateTime((string)$item['data_referencia'])
+            ? DateHelper::formatDateTime((string)$item['data_referencia'], 'd/m/Y H:i', DateHelper::APP_TIMEZONE)
             : 'Sem agenda';
         ?>
         <div class="p-4 md:p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">

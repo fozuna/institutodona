@@ -875,7 +875,8 @@ class TreinamentoModel extends BaseModel
                          AND tp.hora_entrada IS NULL
                          AND tp.hora_saida IS NULL
                          AND ta.data_fim IS NULL
-                        THEN 1 ELSE 0 END) AS minutos_desconhecidos
+                        THEN 1 ELSE 0 END) AS minutos_desconhecidos,
+                    SUM(CASE WHEN ta.id IS NOT NULL AND ta.data_fim IS NOT NULL THEN 1 ELSE 0 END) AS total_agendas_com_tracking
                 FROM treinamento_colaboradores tc
                 JOIN treinamentos t ON t.id = tc.treinamento_id
                 JOIN colaboradores col ON col.id = tc.colaborador_id
@@ -936,6 +937,7 @@ class TreinamentoModel extends BaseModel
         $attended = (int)($row['agendas_com_presenca'] ?? 0);
         $minutes = (int)($row['minutos_presenca'] ?? 0);
         $unknownMinutes = (int)($row['minutos_desconhecidos'] ?? 0);
+        $agendasComTracking = (int)($row['total_agendas_com_tracking'] ?? 0);
         $carga = $row['carga_horaria'] !== null ? (float)$row['carga_horaria'] : 0.0;
         $requiredMinutes = $carga > 0 ? (int)round($carga * 60) : 0;
 
@@ -950,8 +952,21 @@ class TreinamentoModel extends BaseModel
         }
 
         $eligibleByAgenda = $totalAgendas > 0 && $future === 0 && $pendingPast === 0 && $attended > 0;
+        // A apuração de minutos por hora_entrada/hora_saida (e o próprio campo
+        // treinamentos_agenda.data_fim) só existe a partir da migration
+        // 20260528130000 e do recalculo determinístico introduzido em 6bfef64
+        // (02/06/2026). Turmas 100% anteriores a esse recurso (nenhuma agenda
+        // com data_fim preenchido) nunca tiveram esse controle de precisão: a
+        // presença então era registrada/avaliada apenas por comparecimento à
+        // agenda, não por minutagem. Aplicar a exigência de minutos
+        // retroativamente a essas turmas bloqueia para sempre certificados de
+        // quem já cumpriu a regra vigente na época (presença confirmada, sem
+        // pendência), sem que isso reflita uma presença real insuficiente -
+        // apenas a ausência de um dado que o sistema não coletava então. Por
+        // isso a exigência de minutos só é aplicada quando existe ao menos uma
+        // agenda com tracking de horário (data_fim) nesta turma.
         $eligibleByHours = true;
-        if ($requiredMinutes > 0) {
+        if ($requiredMinutes > 0 && $agendasComTracking > 0) {
             $eligibleByHours = $unknownMinutes === 0 && $minutes >= $requiredMinutes;
         }
         $eligible = $eligibleByAgenda && $eligibleByHours;
@@ -1017,7 +1032,8 @@ class TreinamentoModel extends BaseModel
                          AND tp.hora_entrada IS NULL
                          AND tp.hora_saida IS NULL
                          AND ta.data_fim IS NULL
-                        THEN 1 ELSE 0 END) AS minutos_desconhecidos
+                        THEN 1 ELSE 0 END) AS minutos_desconhecidos,
+                    SUM(CASE WHEN ta.id IS NOT NULL AND ta.data_fim IS NOT NULL THEN 1 ELSE 0 END) AS total_agendas_com_tracking
                 FROM treinamento_colaboradores tc
                 JOIN treinamentos t ON t.id = tc.treinamento_id
                 JOIN colaboradores col ON col.id = tc.colaborador_id
@@ -1075,6 +1091,7 @@ class TreinamentoModel extends BaseModel
                     'agendas_com_presenca' => (int)($row['agendas_com_presenca'] ?? 0),
                     'minutos_presenca' => (int)($row['minutos_presenca'] ?? 0),
                     'minutos_desconhecidos' => (int)($row['minutos_desconhecidos'] ?? 0),
+                    'total_agendas_com_tracking' => (int)($row['total_agendas_com_tracking'] ?? 0),
                     'carga_horaria_horas' => $carga > 0 ? $carga : null,
                     'carga_horaria_minutos' => $requiredMinutes > 0 ? $requiredMinutes : null,
                     'ultima_conclusao' => (string)($row['ultima_conclusao'] ?? ''),
