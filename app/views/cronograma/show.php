@@ -384,6 +384,12 @@
                           data-event-id="<?= $eventId ?>"
                           data-serie-id="<?= $serieId ?>"
                           data-is-reuniao="<?= $isReuniao ? '1' : '0' ?>">Encerrar</button>
+                  <?php if ($isFinalizado): ?>
+                    <button type="button"
+                            class="px-3 py-2 rounded bg-amber-500 text-white text-xs"
+                            data-cronograma-reabrir
+                            data-event-id="<?= $eventId ?>">Reabrir</button>
+                  <?php endif; ?>
                   <button type="button"
                           class="px-3 py-2 rounded bg-gray-100 text-brand-brown text-xs <?= $isReuniao ? '' : 'hidden' ?>"
                           data-cronograma-drawer-open
@@ -917,6 +923,42 @@
               }, 250);
             })
             .catch((error) => showToast(error.message || 'Erro ao excluir o evento.'));
+        });
+      }
+      const reabrirBtn = ev.target && ev.target.closest ? ev.target.closest('[data-cronograma-reabrir]') : null;
+      if (reabrirBtn) {
+        const eventId = reabrirBtn.getAttribute('data-event-id');
+        if (!eventId || reabrirBtn.dataset.busy === '1') return;
+        askConfirm(
+          'Reabrir atividade',
+          'Deseja reabrir esta atividade? Ela voltará para Pendente e o histórico será preservado.',
+          'Reabrir',
+          'Cancelar'
+        ).then((confirmed) => {
+          if (!confirmed) return;
+          reabrirBtn.dataset.busy = '1';
+          const fd = new FormData();
+          fd.set('csrf', cronogramaDeleteCsrf);
+          fd.set('id_evento', eventId);
+          fd.set('id_cronograma', String(<?= (int)$crono['id'] ?>));
+          fd.set('status_filter', activeFilter);
+          fetch('index.php?route=cronograma/reabrirEvento', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd,
+          })
+            .then(async (response) => {
+              const payload = await response.json();
+              if (!response.ok || !payload.ok) {
+                throw new Error(payload.message || 'Não foi possível reabrir a atividade.');
+              }
+              showToast(payload.message || 'Atividade reaberta com sucesso.');
+              window.setTimeout(() => { window.location.reload(); }, 400);
+            })
+            .catch((error) => {
+              reabrirBtn.dataset.busy = '0';
+              showToast(error.message || 'Erro ao reabrir a atividade.');
+            });
         });
       }
     });

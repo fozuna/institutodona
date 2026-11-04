@@ -336,6 +336,9 @@ switch ($route) {
     case 'cronograma/toggleStatus':
         (new CronogramaController())->toggleStatus();
         break;
+    case 'cronograma/reabrirEvento':
+        (new CronogramaController())->reabrirEvento();
+        break;
     case 'cronograma/deleteEvento':
         (new CronogramaController())->deleteEvento();
         break;

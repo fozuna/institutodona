@@ -78,6 +78,17 @@ namespace {
             $_POST['csrf'] = Security::csrfToken();
         }
         $controller->updateEvento();
+    } elseif ($action === 'reabrirEvento') {
+        $_GET['route'] = 'cronograma/reabrirEvento';
+        $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+        $_POST = array_merge([
+            'id_evento' => (string)$eventoId,
+            'id_cronograma' => (string)$idCronograma,
+        ], $extra);
+        if ($withCsrf) {
+            $_POST['csrf'] = Security::csrfToken();
+        }
+        $controller->reabrirEvento();
     } else {
         $_GET = array_merge([
             'route' => 'cronograma/eventoDrawer',

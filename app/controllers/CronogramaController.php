@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\BaseController;
+use App\Core\CronogramaOrdering;
 use App\Core\CronogramaTrafficLight;
 use App\Core\DateHelper;
 use App\Core\PdfSupport;
@@ -1011,6 +1012,64 @@ class CronogramaController extends BaseController
         $this->respondToggleStatus($payload, $idCronograma, $statusFilter, $_POST);
     }
 
+    public function reabrirEvento(): void
+    {
+        $this->requireClienteAdminAccess();
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'POST')) !== 'POST') {
+            http_response_code(405);
+            echo 'Método não permitido';
+            return;
+        }
+        $csrf = $_POST['csrf'] ?? null;
+        if (!Security::verifyCsrf($csrf)) {
+            http_response_code(400);
+            echo 'CSRF inválido';
+            return;
+        }
+
+        $id = (int)($_POST['id_evento'] ?? 0);
+        $idCronograma = (int)($_POST['id_cronograma'] ?? 0);
+        $statusFilter = CronogramaTrafficLight::normalizeFilter($_POST['status_filter'] ?? 'todos');
+
+        $result = $id > 0 ? $this->eventos->reabrir($id) : ['ok' => false, 'reason' => 'nao_encontrado'];
+        if (!$result['ok']) {
+            $notFound = $result['reason'] === 'nao_encontrado';
+            http_response_code($notFound ? 404 : 409);
+            $this->respondToggleStatus([
+                'ok' => false,
+                'message' => $notFound
+                    ? 'Atividade não encontrada.'
+                    : 'Somente atividades finalizadas podem ser reabertas.',
+            ], $idCronograma, $statusFilter, $_POST);
+            return;
+        }
+
+        $event = $this->annotateEvent($this->eventos->find($id));
+        if (!$event) {
+            http_response_code(404);
+            $this->respondToggleStatus(['ok' => false, 'message' => 'Atividade não encontrada após a reabertura.'], $idCronograma, $statusFilter, $_POST);
+            return;
+        }
+        $series = $this->annotateEvents($this->eventos->seriesMembers((int)$event['serie_id']));
+        $grid = $this->buildGrid($series);
+        $row = $grid[(int)$event['serie_id']] ?? null;
+
+        $this->respondToggleStatus([
+            'ok' => true,
+            'message' => 'Atividade reaberta com sucesso.',
+            'occurrence' => [
+                'id' => (int)$event['id'],
+                'status' => (string)$event['status'],
+                'traffic' => $event['traffic'],
+            ],
+            'series' => [
+                'serie_id' => (int)$event['serie_id'],
+                'traffic' => $row['traffic'] ?? CronogramaTrafficLight::series([]),
+                'months' => $row['meses'] ?? [],
+            ],
+        ], $idCronograma, $statusFilter, $_POST);
+    }
+
     public function addEventoForm(): void
     {
         $this->requireClienteAdminAccess();
@@ -1247,6 +1306,7 @@ class CronogramaController extends BaseController
                     'atividade' => $ev['atividade'],
                     'responsavel' => $ev['responsavel'] ?? '',
                     'periodicidade' => $ev['periodicidade'] ?? 'unico',
+                    'primeira_data' => (string)($ev['data'] ?? ''),
                     'meses' => array_fill(1, 12, ['marked' => false, 'count' => 0, 'events' => []]),
                 ];
             }
@@ -1427,31 +1487,20 @@ class CronogramaController extends BaseController
     {
         $column = $order['column'] ?? 'data';
         $direction = ($order['direction'] ?? 'asc') === 'desc' ? -1 : 1;
-        $collator = class_exists('Collator') ? new \Collator('pt_BR') : null;
-        $compareText = static function ($left, $right) use ($collator): int {
-            return $collator ? $collator->compare((string)$left, (string)$right) : strcasecmp((string)$left, (string)$right);
-        };
-        usort($events, static function (array $a, array $b) use ($column, $direction, $compareText): int {
+        usort($events, static function (array $a, array $b) use ($column, $direction): int {
             if ($column === 'data') {
                 $dataA = (string)($a['data'] ?? '');
                 $dataB = (string)($b['data'] ?? '');
-                $emptyA = $dataA === '';
-                $emptyB = $dataB === '';
-                if ($emptyA !== $emptyB) {
+                if (($dataA === '') !== ($dataB === '')) {
                     // Eventos sem data ficam sempre no final, independente da direção escolhida.
-                    return $emptyA ? 1 : -1;
+                    return $dataA === '' ? 1 : -1;
                 }
                 $result = strcmp($dataA, $dataB) * $direction;
             } else {
-                $result = $compareText($a[$column] ?? '', $b[$column] ?? '') * $direction;
+                $result = CronogramaOrdering::compareText($a[$column] ?? '', $b[$column] ?? '') * $direction;
             }
-            if ($result === 0) {
-                $result = $compareText($a['atividade'] ?? '', $b['atividade'] ?? '');
-            }
-            if ($result === 0) {
-                $result = ((int)($a['id'] ?? 0)) <=> ((int)($b['id'] ?? 0));
-            }
-            return $result;
+            // Desempate pela sequência planejada: data, atividade (numeração natural) e id.
+            return $result !== 0 ? $result : CronogramaOrdering::compareEvents($a, $b);
         });
         return $events;
     }
@@ -1464,12 +1513,25 @@ class CronogramaController extends BaseController
             $column = 'topico';
         }
         $direction = ($order['direction'] ?? 'asc') === 'desc' ? -1 : 1;
-        $collator = class_exists('Collator') ? new \Collator('pt_BR') : null;
-        usort($grid, static function (array $a, array $b) use ($column, $direction, $collator): int {
-            $left = $a[$column] ?? '';
-            $right = $b[$column] ?? '';
-            $result = $collator ? $collator->compare((string)$left, (string)$right) : strcasecmp((string)$left, (string)$right);
-            return $result * $direction;
+        usort($grid, static function (array $a, array $b) use ($column, $direction): int {
+            $result = CronogramaOrdering::compareText($a[$column] ?? '', $b[$column] ?? '') * $direction;
+            if ($result !== 0) {
+                return $result;
+            }
+            // Desempate: primeira ocorrência da série, atividade (numeração natural) e id da série.
+            $dateA = (string)($a['primeira_data'] ?? '');
+            $dateB = (string)($b['primeira_data'] ?? '');
+            if (($dateA === '') !== ($dateB === '')) {
+                return $dateA === '' ? 1 : -1;
+            }
+            $result = strcmp($dateA, $dateB);
+            if ($result === 0) {
+                $result = CronogramaOrdering::compareText($a['atividade'] ?? '', $b['atividade'] ?? '');
+            }
+            if ($result === 0) {
+                $result = ((int)($a['serie_id'] ?? 0)) <=> ((int)($b['serie_id'] ?? 0));
+            }
+            return $result <=> 0;
         });
         return $grid;
     }

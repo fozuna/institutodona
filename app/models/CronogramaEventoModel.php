@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use App\Core\AuditLogger;
+use App\Core\CronogramaOrdering;
 use App\Database\Database;
 use DateTimeImmutable;
 use RuntimeException;
@@ -227,7 +228,8 @@ class CronogramaEventoModel extends BaseModel
             ORDER BY ce.data, ce.id";
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        // Sequência planejada: data, numeração natural da atividade ("Etapa 2" antes de "Etapa 10") e id.
+        return CronogramaOrdering::sortEvents($stmt->fetchAll());
     }
 
     public function find(int $id): ?array
@@ -487,6 +489,46 @@ class CronogramaEventoModel extends BaseModel
             SET ce.status = :status
             WHERE ce.id = :id AND $scope");
         return $stmt->execute($params);
+    }
+
+    /**
+     * Reabre uma ocorrência Finalizada devolvendo-a para Pendente.
+     * Preserva anexos, atas e demais dados; o histórico fica na trilha de auditoria.
+     *
+     * @return array{ok:bool,reason:string,status_anterior?:string,status_novo?:string}
+     *         reason: reaberto | nao_encontrado | estado_invalido
+     */
+    public function reabrir(int $id): array
+    {
+        $this->ensureTables();
+        $event = $this->find($id);
+        if (!$event) {
+            return ['ok' => false, 'reason' => 'nao_encontrado'];
+        }
+        $from = $this->normalizeStatus((string)($event['status'] ?? ''));
+        if ($from !== 'Finalizado') {
+            return ['ok' => false, 'reason' => 'estado_invalido', 'status_anterior' => $from];
+        }
+        $params = ['id' => $id, 'novo' => 'Pendente'];
+        $scope = $this->tenantInCondition('cr.id_cliente', $params, 'cereab');
+        // UPDATE condicional: se outra requisição já alterou o status, nenhuma linha é afetada.
+        $stmt = $this->db->prepare("UPDATE cronograma_eventos ce
+            JOIN cronogramas cr ON cr.id = ce.id_cronograma
+            SET ce.status = :novo
+            WHERE ce.id = :id AND ce.status IN ('Finalizado', 'Realizado') AND $scope");
+        $stmt->execute($params);
+        if ($stmt->rowCount() < 1) {
+            return ['ok' => false, 'reason' => 'estado_invalido', 'status_anterior' => $from];
+        }
+        AuditLogger::log('cronograma_evento_reaberto', 'cronograma_evento', $id, [
+            'id_cronograma' => (int)($event['id_cronograma'] ?? 0),
+            'serie_id' => (int)($event['serie_id'] ?? $id),
+            'data' => (string)($event['data'] ?? ''),
+            'atividade' => (string)($event['atividade'] ?? ''),
+            'status_anterior' => $from,
+            'status_novo' => 'Pendente',
+        ]);
+        return ['ok' => true, 'reason' => 'reaberto', 'status_anterior' => $from, 'status_novo' => 'Pendente'];
     }
 
     public function setAta(int $id, array $meta): bool

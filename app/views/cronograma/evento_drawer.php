@@ -202,7 +202,11 @@ $notasInternas = (string)($event['notas_internas'] ?? '');
   <section class="bg-white border rounded p-4 space-y-3">
     <div class="font-semibold text-sm">Encerramento</div>
     <?php if ($isFinalizado): ?>
-      <div class="text-xs text-gray-600">Este evento já está encerrado.</div>
+      <div class="text-xs text-gray-600">Este evento já está encerrado. Reabrir devolve a atividade para Pendente e preserva anexos e histórico.</div>
+      <button type="button"
+              class="px-4 py-3 rounded bg-amber-500 text-white font-semibold w-full"
+              data-cronograma-reabrir
+              data-event-id="<?= $eventId ?>">Reabrir atividade</button>
     <?php elseif ($isReuniao): ?>
       <div class="text-xs text-gray-600">Para encerrar, defina o status como Finalizado e anexe documentos, se necessário.</div>
       <button type="button" class="px-4 py-3 rounded bg-green-600 text-white font-semibold w-full" data-cronograma-close-reuniao>Encerrar reunião</button>
