@@ -592,7 +592,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const numeric = Number(normalized) * (negative ? -1 : 1);
     if (!Number.isFinite(numeric)) return { ok: false };
-    return { ok: true, numeric: numeric, formatted: numeric.toFixed(2).replace('.', ',') };
+    return { ok: true, numeric: numeric, formatted: formatPreservingPrecision(numeric) };
+  }
+
+  // Item 09 (LISTA DE CORREÇÕES - VIVA+): reformatar sempre com toFixed(2)
+  // truncava/arredondava silenciosamente qualquer valor com mais de 2 casas
+  // decimais ANTES do envio ao servidor (ex.: "12,345" virava "12,35" já no
+  // blur/submit) - o backend (App\Core\DecimalParser) preserva até 4 casas.
+  // Arredonda para 4 casas e remove zeros à direita além da 2ª casa, mantendo
+  // o padrao visual de 2 casas para valores "redondos" (95 -> "95,00").
+  function formatPreservingPrecision(numeric) {
+    const fixed = numeric.toFixed(4);
+    const sign = fixed.charAt(0) === '-' ? '-' : '';
+    const unsigned = sign ? fixed.slice(1) : fixed;
+    const [intPart, decPart] = unsigned.split('.');
+    let dec = decPart.replace(/0+$/, '');
+    while (dec.length < 2) dec += '0';
+    return sign + intPart + ',' + dec;
   }
 
   window.IndicadorDecimal = { parse: parse };

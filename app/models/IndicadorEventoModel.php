@@ -366,9 +366,36 @@ class IndicadorEventoModel extends BaseModel
             ];
         }
 
-        if ($meta <= 0) {
+        // Item 08 (LISTA DE CORREÇÕES - VIVA+): meta=0 é um valor legítimo
+        // (ex.: "zero acidentes de trabalho" como teto), não uma meta
+        // inválida ou ausente. A fórmula padrão abaixo (razão atingido/meta,
+        // ou meta/atingido no teto) é indefinida quando meta=0, e o código
+        // anterior tratava QUALQUER meta<=0 como "não atingida" incondicional
+        // - mesmo quando atingido=0 cumpria perfeitamente um teto zero. Meta
+        // negativa (dado inválido/legado) continua sem percentual calculável.
+        if ($meta < 0) {
             return [
                 'percentual' => null,
+                'status' => 'nao_atingida',
+                'label' => I18n::t('indicadores.meta.missed'),
+                'class' => 'bg-red-100 text-red-700',
+                'icon' => 'x-circle',
+            ];
+        }
+
+        if ($meta === 0.0) {
+            $hit = $tipoMeta === 'maximo' ? $atingido <= 0.0 : $atingido >= 0.0;
+            if ($hit) {
+                return [
+                    'percentual' => 100.0,
+                    'status' => 'atingida',
+                    'label' => I18n::t('indicadores.meta.hit'),
+                    'class' => 'bg-green-100 text-green-700',
+                    'icon' => 'check-circle',
+                ];
+            }
+            return [
+                'percentual' => 0.0,
                 'status' => 'nao_atingida',
                 'label' => I18n::t('indicadores.meta.missed'),
                 'class' => 'bg-red-100 text-red-700',

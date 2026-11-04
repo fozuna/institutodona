@@ -172,11 +172,14 @@ $negativePercentageErrors = $indicadores->validate(array_merge($baseData, [
 ]));
 assert_true(isset($negativePercentageErrors['valor']), 'Bloqueia meta negativa no cadastro do indicador');
 
+// Item 08 (LISTA DE CORREÇÕES - VIVA+, 2026-11-03): zero é meta legítima
+// (ex.: "zero acidentes de trabalho"), não ausência de informação - deixou de
+// ser bloqueado. Só valor negativo (caso acima) continua rejeitado.
 $zeroReferenceErrors = $indicadores->validate(array_merge($baseData, [
     'indicador' => 'Indicador Referencia Zero ' . $suffix,
     'valor' => '0',
 ]));
-assert_true(isset($zeroReferenceErrors['valor']), 'Bloqueia meta com valor zero');
+assert_true($zeroReferenceErrors === [], 'Permite meta com valor zero (Item 08)');
 
 // Mudanca de regra de negocio (2026-08-11): indicadores percentuais deixaram de
 // ter teto fixo em 100 tanto no cadastro quanto no lancamento de resultado (ver

@@ -40,7 +40,39 @@ class IndicadorModel extends BaseModel
         $this->colaboradores = new ColaboradorModel();
         $this->unidades = new UnidadeMedidaModel();
         $this->eventos = new IndicadorEventoModel();
+        $this->ensureTipoMetaColumn();
         $this->schema = $this->detectSchema();
+    }
+
+    /**
+     * Correção 06/10 (LISTA DE CORREÇÕES - VIVA+): "ao cadastrar ou editar um
+     * indicador selecionando Teto a ser atingido, o sistema volta a
+     * apresentar Mínimo a ser atingido". Reproduzido e confirmado: o fluxo de
+     * cadastro/edição/persistência/exibição em si está correto (testado via
+     * HTTP ponta a ponta); porém create()/update()/baseSelect() só gravam e
+     * leem a coluna indicadores.tipo_meta quando $this->schema['indicadores_tipo_meta']
+     * é verdadeiro - e, se a migration 20260623220000_indicadores_tipo_meta
+     * nunca rodou num ambiente (ex.: deploy defasado, mesmo mecanismo da
+     * Correção 01), esse flag fica permanentemente falso: a modalidade
+     * "maximo" escolhida pelo usuário é silenciosamente descartada (nunca
+     * chega a ser gravada) e baseSelect() passa a devolver sempre o literal
+     * 'minimo' - reproduzindo exatamente o sintoma relatado, de forma
+     * determinística e universal. Auto-repara a coluna (idempotente, mesma
+     * DDL da migration) como segunda camada de defesa, igual ao padrão já
+     * usado em ClienteModel::ensureColumns().
+     */
+    private function ensureTipoMetaColumn(): void
+    {
+        try {
+            if (!Database::columnExists('indicadores', 'tipo_meta')) {
+                $this->db->exec("ALTER TABLE indicadores ADD COLUMN tipo_meta VARCHAR(20) NOT NULL DEFAULT 'minimo' AFTER valor");
+                $this->db->exec(
+                    "UPDATE indicadores SET tipo_meta = 'minimo' WHERE tipo_meta IS NULL OR tipo_meta = '' OR tipo_meta NOT IN ('minimo', 'maximo')"
+                );
+            }
+        } catch (\PDOException $e) {
+            // silencioso
+        }
     }
 
     public function periodicidades(): array
@@ -147,8 +179,13 @@ class IndicadorModel extends BaseModel
 
         if ($data['valor'] === null) {
             $errors['valor'] = I18n::t('indicadores.validation.invalid_number', ['field' => I18n::t('indicadores.label.valor')]);
-        } elseif ((float)$data['valor'] <= 0) {
-            $errors['valor'] = I18n::t('indicadores.validation.positive_number', ['field' => I18n::t('indicadores.label.valor')]);
+        } elseif ((float)$data['valor'] < 0) {
+            // Item 08 (LISTA DE CORREÇÕES - VIVA+): zero é um valor de meta
+            // legítimo (ex.: "zero acidentes de trabalho"), não ausência de
+            // informação - só valores negativos são rejeitados aqui. Zero já
+            // chega como float 0.0 (não null) via DecimalParser, então não se
+            // confunde com o caso "não informado" tratado no ramo acima.
+            $errors['valor'] = I18n::t('indicadores.validation.non_negative_number', ['field' => I18n::t('indicadores.label.valor')]);
         }
 
         if (!isset(self::META_TIPOS[$data['tipo_meta']])) {
@@ -446,7 +483,8 @@ class IndicadorModel extends BaseModel
         if ($normalized === null) {
             return false;
         }
-        if ((float)$normalized <= 0) {
+        // Item 08: zero é meta legítima (ver validate()); só valor negativo é rejeitado aqui.
+        if ((float)$normalized < 0) {
             return false;
         }
         $unit = $this->unidades->findActive((int)$item['unidade_medida_id']);

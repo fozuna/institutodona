@@ -94,6 +94,7 @@ class I18n
             'indicadores.validation.invalid_unit' => 'Selecione uma unidade de medida ativa e válida.',
             'indicadores.validation.invalid_number' => 'Informe um valor numérico válido para {field}.',
             'indicadores.validation.positive_number' => 'Informe um valor positivo para {field}.',
+            'indicadores.validation.non_negative_number' => 'Informe um valor igual ou maior que zero para {field}.',
             'indicadores.validation.invalid_integer' => 'A unidade selecionada exige um valor inteiro.',
             'indicadores.validation.invalid_percentage' => 'Valores percentuais devem ser menores ou iguais a 100.',
             'indicadores.validation.invalid_limits' => 'O valor mínimo deve ser menor que o valor máximo.',
