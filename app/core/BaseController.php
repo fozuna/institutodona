@@ -143,7 +143,7 @@ class BaseController
         $this->trackLastValidRoute($route);
         $routeForAudit = $route ?: null;
         $clienteCandidate = null;
-        if (isset($_GET['cliente'])) {
+        if (isset($_GET['cliente']) && is_scalar($_GET['cliente'])) {
             $clienteCandidate = (int)$_GET['cliente'];
         } elseif (isset($_GET['id']) && strpos((string)$route, 'clientes/') === 0) {
             $clienteCandidate = (int)$_GET['id'];
@@ -390,10 +390,10 @@ class BaseController
     private function routeClienteCandidate(): ?int
     {
         foreach (['cliente', 'cliente_id', 'id_cliente', 'empresa_id'] as $key) {
-            if (isset($_GET[$key]) && (int)$_GET[$key] > 0) {
+            if (isset($_GET[$key]) && is_scalar($_GET[$key]) && (int)$_GET[$key] > 0) {
                 return (int)$_GET[$key];
             }
-            if (isset($_POST[$key]) && (int)$_POST[$key] > 0) {
+            if (isset($_POST[$key]) && is_scalar($_POST[$key]) && (int)$_POST[$key] > 0) {
                 return (int)$_POST[$key];
             }
         }

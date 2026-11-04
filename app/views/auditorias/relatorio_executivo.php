@@ -22,20 +22,20 @@ foreach ($naoConformidades as $item) {
     $naoConformidadesPorArea[(string)$item['setor_nome']][] = $item;
 }
 
-$pdfQuery = http_build_query(array_filter([
-    'route' => 'auditorias/relatorio_executivo_pdf',
-    'cliente' => $filters['cliente'] ?? null,
-    'departamento' => $filters['departamento'] ?? null,
-    // Item 02: $filters['setor'] virou $filters['setores'] (array). Esta tela
-    // ainda usa <select name="setor"> único (fora do escopo desta entrega),
-    // então o array aqui nunca tem mais de 1 item - preserva o link do PDF.
-    'setor' => $filters['setores'][0] ?? null,
-    'status' => $filters['status'] ?? null,
-    'farol' => $filters['farol'] ?? null,
-    'inicio' => !empty($filters['inicio']) ? DateHelper::formatDate((string)$filters['inicio']) : null,
-    'fim' => !empty($filters['fim']) ? DateHelper::formatDate((string)$filters['fim']) : null,
-    'q' => $filters['q'] ?? null,
-], static fn($v): bool => $v !== null && $v !== ''));
+// Item 11: os filtros de selecao multipla (clientes/departamentos/setores/
+// status/farol) sao arrays em $filters; o link do PDF os repassa por inteiro
+// (chave[]), para o PDF refletir exatamente o mesmo recorte da tela.
+$pdfParams = ['route' => 'auditorias/relatorio_executivo_pdf'];
+foreach (['clientes', 'departamentos', 'setores', 'status', 'farol'] as $multiKey) {
+    $values = array_values(array_filter((array)($filters[$multiKey] ?? []), static fn($v): bool => $v !== null && $v !== '' && $v !== 0 && $v !== '0'));
+    if (!empty($values)) {
+        $pdfParams[$multiKey] = $values;
+    }
+}
+if (!empty($filters['inicio'])) { $pdfParams['inicio'] = DateHelper::formatDate((string)$filters['inicio']); }
+if (!empty($filters['fim'])) { $pdfParams['fim'] = DateHelper::formatDate((string)$filters['fim']); }
+if (($filters['q'] ?? '') !== '') { $pdfParams['q'] = $filters['q']; }
+$pdfQuery = http_build_query($pdfParams);
 ?>
 <div class="p-6">
   <div class="flex items-center justify-between mb-4">
@@ -54,7 +54,7 @@ $pdfQuery = http_build_query(array_filter([
       <select name="cliente" class="border rounded p-2 w-full">
         <option value="">Todas</option>
         <?php foreach ($clientes as $c): ?>
-          <option value="<?= (int)$c['id'] ?>" <?= ((int)($filters['cliente'] ?? 0) === (int)$c['id']) ? 'selected' : '' ?>><?= htmlspecialchars($c['nome_empresa']) ?></option>
+          <option value="<?= (int)$c['id'] ?>" <?= in_array((int)$c['id'], array_map('intval', $filters['clientes'] ?? []), true) ? 'selected' : '' ?>><?= htmlspecialchars($c['nome_empresa']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
@@ -63,7 +63,7 @@ $pdfQuery = http_build_query(array_filter([
       <select name="departamento" class="border rounded p-2 w-full">
         <option value="">Todos</option>
         <?php foreach ($departamentos as $d): ?>
-          <option value="<?= (int)$d['id'] ?>" <?= ((int)($filters['departamento'] ?? 0) === (int)$d['id']) ? 'selected' : '' ?>><?= htmlspecialchars($d['nome']) ?></option>
+          <option value="<?= (int)$d['id'] ?>" <?= in_array((int)$d['id'], array_map('intval', $filters['departamentos'] ?? []), true) ? 'selected' : '' ?>><?= htmlspecialchars($d['nome']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>

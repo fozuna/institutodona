@@ -208,7 +208,8 @@ try {
     ob_start();
     (new AuditoriasController())->index();
     $html = (string)ob_get_clean();
-    if (substr_count($html, 'class="setor-multi-checkbox" checked') !== 2) {
+    // Item 11: o seletor de setores agora e' o componente generico (_filtro_multiselect).
+    if (preg_match_all('/name="setores\[\]" value="\d+"\s+data-ms-input[^>]*\schecked/', $html) !== 2) {
         failFast('Cenário 9: os dois setores selecionados deveriam continuar marcados (checked) após aplicar o filtro');
     }
     if (strpos($html, '2 selecionado(s)') === false) {

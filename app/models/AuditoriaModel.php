@@ -503,44 +503,57 @@ class AuditoriaModel extends BaseModel
         ];
     }
 
+    /**
+     * Item 11: interpreta, em um unico lugar, os filtros de selecao multipla do
+     * cabecalho de Auditorias (list, summarizeMetrics e executiveReportData
+     * passam todos por aqui).
+     *
+     * Regra de combinacao: valores do MESMO filtro = OR (IN com placeholders
+     * nomeados); filtros DIFERENTES = AND (cada filtro vira uma condicao
+     * separada). A condicao de tenant e' ANDada pelos chamadores - uma lista de
+     * empresas nunca amplia o escopo autorizado do usuario.
+     *
+     * Aceita a chave nova (array) e a antiga (escalar) de cada filtro, para
+     * nao quebrar chamadores/URLs antigos: clientes|cliente,
+     * departamentos|departamento, setores|setor, status, farol.
+     *
+     * Lista informada mas sem nenhum valor valido (ex.: ['abc'] para ids)
+     * resulta em "1=0" (nenhum resultado) - nunca em "sem filtro", para nao
+     * ampliar silenciosamente o que o usuario pediu.
+     */
     private function buildListFilterConditions(array $filters, array &$params, string $prefix): array
     {
         $where = [];
-        if (!empty($filters['cliente'])) {
-            $where[] = 'a.cliente_id = :' . $prefix . '_cliente';
-            $params[$prefix . '_cliente'] = (int)$filters['cliente'];
-        }
-        // Item 02: "setor" (int unico) virou "setores" (array) - filtro multi-
-        // selecao da listagem. Zero selecionados = sem restricao (todos os
-        // setores dentro do escopo ja aplicado pelas demais condicoes); um ou
-        // mais = uniao via IN(), sempre com placeholders nomeados (nunca
-        // concatenacao de valor cru vindo de GET/POST).
-        if (!empty($filters['setores']) && is_array($filters['setores'])) {
-            $setorIds = array_values(array_unique(array_filter(
-                array_map('intval', $filters['setores']),
+        $idFilters = [
+            'cliente' => ['column' => 'a.cliente_id', 'keys' => ['clientes', 'cliente']],
+            'departamento' => ['column' => 's.departamento_id', 'keys' => ['departamentos', 'departamento']],
+            'setor' => ['column' => 'a.setor_id', 'keys' => ['setores', 'setor']],
+        ];
+        foreach ($idFilters as $name => $def) {
+            $raw = $this->collectFilterValues($filters, $def['keys']);
+            if (empty($raw)) {
+                continue;
+            }
+            $ids = array_values(array_unique(array_filter(
+                array_map(static fn($v): int => is_numeric($v) ? (int)$v : 0, $raw),
                 static fn(int $v): bool => $v > 0
             )));
-            if (!empty($setorIds)) {
-                $holders = [];
-                foreach ($setorIds as $i => $setorId) {
-                    $key = $prefix . '_setor' . $i;
-                    $holders[] = ':' . $key;
-                    $params[$key] = $setorId;
-                }
-                $where[] = 'a.setor_id IN (' . implode(',', $holders) . ')';
+            $where[] = empty($ids) ? '1=0' : $this->inCondition($def['column'], $ids, $params, $prefix . '_' . $name);
+        }
+        $enumFilters = [
+            'status' => ['column' => 'a.status', 'allowed' => ['Rascunho', 'Agendada', 'Em Auditoria', 'Realizada']],
+            'farol' => ['column' => 'a.semaforo', 'allowed' => ['vermelho', 'amarelo', 'verde']],
+        ];
+        foreach ($enumFilters as $name => $def) {
+            $raw = $this->collectFilterValues($filters, [$name]);
+            if (empty($raw)) {
+                continue;
             }
-        }
-        if (!empty($filters['departamento'])) {
-            $where[] = 's.departamento_id = :' . $prefix . '_departamento';
-            $params[$prefix . '_departamento'] = (int)$filters['departamento'];
-        }
-        if (!empty($filters['status'])) {
-            $where[] = 'a.status = :' . $prefix . '_status';
-            $params[$prefix . '_status'] = (string)$filters['status'];
-        }
-        if (!empty($filters['farol'])) {
-            $where[] = 'a.semaforo = :' . $prefix . '_farol';
-            $params[$prefix . '_farol'] = (string)$filters['farol'];
+            $values = array_values(array_unique(array_filter(
+                array_map(static fn($v): string => trim((string)$v), $raw),
+                static fn(string $v): bool => in_array($v, $def['allowed'], true)
+            )));
+            $where[] = empty($values) ? '1=0' : $this->inCondition($def['column'], $values, $params, $prefix . '_' . $name);
         }
         if (!empty($filters['inicio'])) {
             $where[] = 'a.data_auditoria >= :' . $prefix . '_inicio';
@@ -562,6 +575,47 @@ class AuditoriaModel extends BaseModel
             $where[] = '(' . implode(' OR ', $qConditions) . ')';
         }
         return $where;
+    }
+
+    /**
+     * Junta os valores de um filtro (escalar ou array, chave nova ou antiga),
+     * descartando "vazios" ('' / null / 0 / '0' = opcao "Todos").
+     *
+     * @param array<int,string> $keys
+     * @return array<int,mixed>
+     */
+    private function collectFilterValues(array $filters, array $keys): array
+    {
+        $out = [];
+        foreach ($keys as $key) {
+            if (!array_key_exists($key, $filters)) {
+                continue;
+            }
+            $value = $filters[$key];
+            foreach (is_array($value) ? $value : [$value] as $item) {
+                if (is_array($item) || $item === null || $item === '' || $item === 0 || $item === '0') {
+                    continue;
+                }
+                $out[] = $item;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * "col IN (:p_0, :p_1, ...)" com placeholders nomeados (nunca valor cru).
+     *
+     * @param array<int,int|string> $values
+     */
+    private function inCondition(string $column, array $values, array &$params, string $prefix): string
+    {
+        $holders = [];
+        foreach (array_values($values) as $i => $value) {
+            $key = $prefix . '_' . $i;
+            $holders[] = ':' . $key;
+            $params[$key] = $value;
+        }
+        return $column . ' IN (' . implode(',', $holders) . ')';
     }
 
     public function find(int $id): ?array

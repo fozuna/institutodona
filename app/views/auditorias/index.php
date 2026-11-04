@@ -18,60 +18,64 @@
 
     <form method="get" action="index.php" id="filtroAuditoriasForm" class="bg-white shadow rounded p-4 mb-4 grid grid-cols-1 md:grid-cols-12 gap-3">
         <input type="hidden" name="route" value="auditorias/index" />
-        <div class="md:col-span-2">
-            <label class="block text-sm">Empresa</label>
-            <select name="cliente" class="border rounded p-2 w-full">
-                <option value="">Todas</option>
-                <?php foreach ($clientes as $c): ?>
-                    <option value="<?= (int)$c['id'] ?>" <?= ((int)($filters['cliente'] ?? 0) === (int)$c['id']) ? 'selected' : '' ?>><?= htmlspecialchars($c['nome_empresa']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div class="md:col-span-2">
-            <label class="block text-sm">Departamento</label>
-            <select name="departamento" id="filtroDepartamento" class="border rounded p-2 w-full">
-                <option value="">Todos</option>
-                <?php foreach ($departamentos as $d): ?>
-                    <option value="<?= (int)$d['id'] ?>" data-cliente="<?= (int)($d['cliente_id'] ?? 0) ?>" <?= ((int)($filters['departamento'] ?? 0) === (int)$d['id']) ? 'selected' : '' ?>><?= htmlspecialchars($d['nome']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <?php $selectedSetores = array_map('intval', $filters['setores'] ?? []); ?>
-        <div class="md:col-span-2 relative" id="setorMultiWrap">
-            <label class="block text-sm">Setor</label>
-            <button type="button" id="setorMultiBtn" class="border rounded p-2 w-full text-left bg-white flex items-center justify-between gap-2">
-                <span id="setorMultiLabel" class="truncate text-sm"><?= count($selectedSetores) === 0 ? 'Todos' : (count($selectedSetores) . ' selecionado(s)') ?></span>
-                <span data-feather="chevron-down" class="h-4 w-4 shrink-0 text-gray-500"></span>
-            </button>
-            <div id="setorMultiPanel" class="hidden absolute z-20 mt-1 w-full max-h-56 overflow-auto bg-white border rounded shadow-lg p-2 space-y-1">
-                <?php if (empty($setores)): ?>
-                    <div class="text-xs text-gray-500 p-1">Selecione uma Empresa para listar os setores.</div>
-                <?php endif; ?>
-                <?php foreach ($setores as $s): ?>
-                    <label class="flex items-center gap-2 text-sm p-1 rounded hover:bg-gray-50 cursor-pointer">
-                        <input type="checkbox" name="setores[]" value="<?= (int)$s['id'] ?>" class="setor-multi-checkbox" <?= in_array((int)$s['id'], $selectedSetores, true) ? 'checked' : '' ?> />
-                        <span><?= htmlspecialchars($s['nome']) ?></span>
-                    </label>
-                <?php endforeach; ?>
+        <?php
+            $clientes = $clientes ?? []; $departamentos = $departamentos ?? []; $setores = $setores ?? []; $filters = $filters ?? [];
+            // Item 11: Empresa, Departamento, Setor, Status e Farol aceitam varias opcoes.
+            $selClientes = array_map('strval', array_values(array_filter($filters['clientes'] ?? [], static fn($v): bool => (int)$v > 0)));
+            $selDepartamentos = array_map('strval', array_values(array_filter($filters['departamentos'] ?? [], static fn($v): bool => (int)$v > 0)));
+            $selSetores = array_map('strval', $filters['setores'] ?? []);
+            $selStatus = array_map('strval', $filters['status'] ?? []);
+            $selFarol = array_map('strval', $filters['farol'] ?? []);
+            $clienteNomePorId = [];
+            foreach ($clientes as $c) { $clienteNomePorId[(int)$c['id']] = (string)$c['nome_empresa']; }
+
+            $optsClientes = array_map(static fn(array $c): array => ['value' => (string)(int)$c['id'], 'label' => (string)$c['nome_empresa']], $clientes);
+
+            // Departamentos homonimos de empresas diferentes ganham o nome da empresa como complemento.
+            $depNomeCount = [];
+            foreach ($departamentos as $d) { $depNomeCount[mb_strtolower((string)$d['nome'])] = ($depNomeCount[mb_strtolower((string)$d['nome'])] ?? 0) + 1; }
+            $optsDepartamentos = array_map(static function (array $d) use ($depNomeCount): array {
+                $dup = ($depNomeCount[mb_strtolower((string)$d['nome'])] ?? 0) > 1;
+                return [
+                    'value' => (string)(int)$d['id'],
+                    'label' => (string)$d['nome'],
+                    'sub' => $dup ? (string)($d['cliente'] ?? '') : '',
+                    'clientes' => implode(',', array_map('intval', $d['clientes'] ?? [])),
+                ];
+            }, $departamentos);
+
+            $optsSetores = array_map(static fn(array $s): array => [
+                'value' => (string)(int)$s['id'],
+                'label' => (string)$s['nome'],
+                'sub' => (string)($s['departamento'] ?? ''),
+                'clientes' => implode(',', array_map('intval', $s['clientes'] ?? [])),
+            ], $setores);
+
+            $multiFilters = [
+                ['id' => 'clientes', 'name' => 'clientes[]', 'label' => 'Empresa', 'all' => 'Todas', 'options' => $optsClientes, 'selected' => $selClientes],
+                ['id' => 'departamentos', 'name' => 'departamentos[]', 'label' => 'Departamento', 'all' => 'Todos', 'options' => $optsDepartamentos, 'selected' => $selDepartamentos, 'dependsOn' => 'clientes'],
+                ['id' => 'setores', 'name' => 'setores[]', 'label' => 'Setor', 'all' => 'Todos', 'options' => $optsSetores, 'selected' => $selSetores, 'dependsOn' => 'clientes', 'emptyHint' => 'Selecione uma Empresa para listar os setores.'],
+                ['id' => 'status', 'name' => 'status[]', 'label' => 'Status', 'all' => 'Todos', 'selected' => $selStatus, 'options' => [
+                    ['value' => 'Agendada', 'label' => 'Agendada'],
+                    ['value' => 'Realizada', 'label' => 'Realizada'],
+                ]],
+                ['id' => 'farol', 'name' => 'farol[]', 'label' => 'Farol', 'all' => 'Todos', 'selected' => $selFarol, 'options' => [
+                    ['value' => 'vermelho', 'label' => 'Vermelho'],
+                    ['value' => 'amarelo', 'label' => 'Amarelo'],
+                    ['value' => 'verde', 'label' => 'Verde'],
+                ]],
+            ];
+            foreach ($multiFilters as $ms) { include __DIR__ . '/_filtro_multiselect.php'; }
+        ?>
+        <?php if (!empty($filters['ignorados'])): ?>
+            <div class="md:col-span-12 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2" role="status">
+                Algumas seleções não pertencem às empresas escolhidas e foram desconsideradas:
+                <?= htmlspecialchars(implode(', ', array_map(
+                    static fn($k, $n): string => $n . ' em ' . ['clientes' => 'Empresa', 'departamentos' => 'Departamento', 'setores' => 'Setor'][$k],
+                    array_keys($filters['ignorados']), $filters['ignorados']
+                ))) ?>.
             </div>
-        </div>
-        <div class="md:col-span-2">
-            <label class="block text-sm">Status</label>
-            <select name="status" class="border rounded p-2 w-full">
-                <option value="">Todos</option>
-                <option value="Agendada" <?= (($filters['status'] ?? '') === 'Agendada') ? 'selected' : '' ?>>Agendada</option>
-                <option value="Realizada" <?= (($filters['status'] ?? '') === 'Realizada') ? 'selected' : '' ?>>Realizada</option>
-            </select>
-        </div>
-        <div class="md:col-span-2">
-            <label class="block text-sm">Farol</label>
-            <select name="farol" class="border rounded p-2 w-full">
-                <option value="">Todos</option>
-                <option value="vermelho" <?= (($filters['farol'] ?? '') === 'vermelho') ? 'selected' : '' ?>>Vermelho</option>
-                <option value="amarelo" <?= (($filters['farol'] ?? '') === 'amarelo') ? 'selected' : '' ?>>Amarelo</option>
-                <option value="verde" <?= (($filters['farol'] ?? '') === 'verde') ? 'selected' : '' ?>>Verde</option>
-            </select>
-        </div>
+        <?php endif; ?>
         <div class="md:col-span-2">
             <label class="block text-sm">Início</label>
             <input name="inicio" value="<?= htmlspecialchars(isset($filters['inicio']) && $filters['inicio'] ? DateHelper::formatDate((string)$filters['inicio']) : '') ?>" placeholder="DD/MM/YYYY" class="border rounded p-2 w-full" />
@@ -292,86 +296,194 @@
         const sortCol = document.getElementById('sortCol');
         const sortDir = document.getElementById('sortDir');
         const filtroNome = document.getElementById('filtroNomeTempoReal');
-        const filtroCliente = filtroForm.querySelector('[name="cliente"]');
-        const filtroDepartamento = document.getElementById('filtroDepartamento');
         const clearFiltersLink = document.getElementById('auditoriasClearFiltersLink');
         const clearSavedButton = document.getElementById('btnRedefinirFiltrosSalvos');
         const storageKey = 'auditorias:index:filters';
-        const trackedFields = ['cliente', 'departamento', 'status', 'farol', 'inicio', 'fim', 'q', 'sort_col', 'sort_dir'];
-        const setorMultiWrap = document.getElementById('setorMultiWrap');
-        const setorMultiBtn = document.getElementById('setorMultiBtn');
-        const setorMultiPanel = document.getElementById('setorMultiPanel');
-        const setorMultiLabel = document.getElementById('setorMultiLabel');
+        // Campos escalares (texto/data/ordenacao) e filtros de selecao multipla (Item 11).
+        const trackedFields = ['inicio', 'fim', 'q', 'sort_col', 'sort_dir'];
+        const multiFields = ['clientes', 'departamentos', 'setores', 'status', 'farol'];
+        // Nomes escalares antigos (estado salvo / URLs antigas): cliente=3, departamento=2, setor=5.
+        const legacyFields = {clientes: 'cliente', departamentos: 'departamento', setores: 'setor', status: 'status', farol: 'farol'};
         let debounce = null;
-        function setorCheckboxes() {
-            return Array.from(document.querySelectorAll('.setor-multi-checkbox'));
-        }
-        function setorSelectedIds() {
-            return setorCheckboxes().filter((el)=>el.checked).map((el)=>el.value);
-        }
-        function updateSetorLabel() {
-            if (!setorMultiLabel) return;
-            const n = setorSelectedIds().length;
-            setorMultiLabel.textContent = n === 0 ? 'Todos' : (n + ' selecionado(s)');
-        }
-        function closeSetorPanel() {
-            setorMultiPanel?.classList.add('hidden');
-        }
-        setorMultiBtn?.addEventListener('click', (e)=>{
-            e.stopPropagation();
-            setorMultiPanel?.classList.toggle('hidden');
+
+        // ---------- Seletores de selecao multipla ----------
+        const normalizeText = (txt)=>String(txt || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+        const widgets = {};
+        document.querySelectorAll('[data-multiselect]').forEach((root)=>{
+            const id = root.getAttribute('data-ms-id');
+            widgets[id] = {
+                id,
+                root,
+                dependsOn: root.getAttribute('data-ms-depends-on') || '',
+                allLabel: root.getAttribute('data-ms-all') || 'Todos',
+                toggle: root.querySelector('[data-ms-toggle]'),
+                panel: root.querySelector('[data-ms-panel]'),
+                summary: root.querySelector('[data-ms-summary]'),
+                chips: root.querySelector('[data-ms-chips]'),
+                search: root.querySelector('[data-ms-search]'),
+                noResults: root.querySelector('[data-ms-noresults]'),
+                inputs: Array.from(root.querySelectorAll('[data-ms-input]')),
+                committed: '',
+            };
         });
-        document.addEventListener('click', (e)=>{
-            if (setorMultiWrap && !setorMultiWrap.contains(e.target)) {
-                closeSetorPanel();
+        const widgetList = Object.values(widgets);
+        const selectedOf = (w)=>w.inputs.filter((el)=>el.checked).map((el)=>el.value);
+        const signature = (w)=>selectedOf(w).sort().join(',');
+        widgetList.forEach((w)=>{ w.committed = signature(w); });
+
+        function renderWidget(w) {
+            const selected = w.inputs.filter((el)=>el.checked);
+            if (w.summary) {
+                w.summary.textContent = selected.length === 0 ? w.allLabel : (selected.length + ' selecionado(s)');
             }
-        });
-        setorCheckboxes().forEach((el)=>{
-            el.addEventListener('change', ()=>{
-                updateSetorLabel();
-                saveState();
-                filtroForm.submit();
+            if (!w.chips) return;
+            w.chips.textContent = '';
+            selected.forEach((el)=>{
+                const label = el.getAttribute('data-ms-label') || el.value;
+                const chip = document.createElement('span');
+                chip.className = 'inline-flex items-center gap-1 bg-gray-100 text-brand-brown rounded px-2 py-0.5 text-xs max-w-full';
+                chip.setAttribute('data-ms-chip', el.value);
+                const text = document.createElement('span');
+                text.className = 'truncate';
+                text.textContent = label;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'font-bold leading-none px-1';
+                remove.setAttribute('data-ms-remove', el.value);
+                remove.setAttribute('aria-label', 'Remover ' + label + ' do filtro');
+                remove.innerHTML = '&times;';
+                chip.appendChild(text);
+                chip.appendChild(remove);
+                w.chips.appendChild(chip);
             });
-        });
-        function syncDepartamentos() {
-            if (!filtroCliente || !filtroDepartamento) return;
-            const clienteId = filtroCliente.value;
-            Array.from(filtroDepartamento.options).forEach((option, idx)=>{
-                if (idx === 0) return;
-                const optCliente = option.getAttribute('data-cliente') || '';
-                const matches = !clienteId || optCliente === clienteId;
-                option.hidden = !matches;
-                if (!matches && option.selected) {
-                    filtroDepartamento.value = '';
+        }
+        function openWidget(w) {
+            widgetList.forEach((other)=>{ if (other !== w) closeWidget(other); });
+            w.panel.hidden = false;
+            w.toggle.setAttribute('aria-expanded', 'true');
+        }
+        function closeWidget(w, focusToggle) {
+            if (w.panel.hidden) return;
+            w.panel.hidden = true;
+            w.toggle.setAttribute('aria-expanded', 'false');
+            if (w.search) { w.search.value = ''; filterOptions(w); }
+            if (focusToggle) w.toggle.focus();
+            // Aplica a pesquisa ao fechar o seletor quando houve alteracao.
+            if (signature(w) !== w.committed) {
+                pruneDependents(w);
+                applyFilters();
+            }
+        }
+        // Dependencia Empresa -> Departamento/Setor: ao remover uma empresa,
+        // desmarca apenas as opcoes que deixaram de pertencer as empresas
+        // restantes (nao apaga selecoes ainda validas).
+        function pruneDependents(parent) {
+            widgetList.filter((w)=>w.dependsOn === parent.id).forEach((child)=>{
+                const parentSel = selectedOf(parent);
+                child.inputs.forEach((el)=>{
+                    if (!el.checked) return;
+                    const owners = (el.getAttribute('data-clientes') || '').split(',').filter(Boolean);
+                    const stillValid = parentSel.length > 0
+                        ? owners.some((cid)=>parentSel.includes(cid))
+                        : child.id !== 'setores';
+                    if (!stillValid) el.checked = false;
+                });
+                renderWidget(child);
+            });
+        }
+        function filterOptions(w) {
+            const term = normalizeText(w.search ? w.search.value : '');
+            let visible = 0;
+            w.panel.querySelectorAll('[data-ms-option]').forEach((row)=>{
+                const match = term === '' || normalizeText(row.textContent).includes(term);
+                row.hidden = !match;
+                if (match) visible++;
+            });
+            if (w.noResults) w.noResults.hidden = visible > 0 || w.inputs.length === 0;
+        }
+        function visibleInputs(w) {
+            return w.inputs.filter((el)=>!el.closest('[data-ms-option]').hidden);
+        }
+        function applyFilters() {
+            saveState();
+            filtroForm.submit();
+        }
+        widgetList.forEach((w)=>{
+            w.toggle.addEventListener('click', (e)=>{
+                e.stopPropagation();
+                if (w.panel.hidden) { openWidget(w); } else { closeWidget(w); }
+            });
+            w.toggle.addEventListener('keydown', (e)=>{
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (w.panel.hidden) openWidget(w);
+                    (w.search || visibleInputs(w)[0])?.focus();
                 }
             });
-        }
+            w.inputs.forEach((el)=>{
+                el.addEventListener('change', ()=>renderWidget(w));
+            });
+            w.search?.addEventListener('input', ()=>filterOptions(w));
+            w.panel.addEventListener('keydown', (e)=>{
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeWidget(w, true);
+                    return;
+                }
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    const focusables = (w.search ? [w.search] : []).concat(visibleInputs(w));
+                    const idx = focusables.indexOf(document.activeElement);
+                    if (idx === -1) return;
+                    e.preventDefault();
+                    const next = e.key === 'ArrowDown' ? Math.min(idx + 1, focusables.length - 1) : Math.max(idx - 1, 0);
+                    focusables[next]?.focus();
+                }
+            });
+            // Fechar ao sair do componente com Tab (aplica a selecao).
+            w.root.addEventListener('focusout', (e)=>{
+                if (w.panel.hidden) return;
+                const to = e.relatedTarget;
+                if (to && !w.root.contains(to)) closeWidget(w);
+            });
+            w.root.querySelector('[data-ms-clear]')?.addEventListener('click', ()=>{
+                w.inputs.forEach((el)=>{ el.checked = false; });
+                renderWidget(w);
+                w.panel.querySelector('[data-ms-input]')?.focus();
+            });
+            w.chips?.addEventListener('click', (e)=>{
+                const btn = e.target.closest('[data-ms-remove]');
+                if (!btn) return;
+                const value = btn.getAttribute('data-ms-remove');
+                w.inputs.forEach((el)=>{ if (el.value === value) el.checked = false; });
+                renderWidget(w);
+                pruneDependents(w);
+                applyFilters();
+            });
+        });
+        document.addEventListener('click', (e)=>{
+            widgetList.forEach((w)=>{ if (!w.root.contains(e.target)) closeWidget(w); });
+        });
+
+        // ---------- Estado salvo (sessionStorage) ----------
         const readState = ()=>{
             const state = {};
             trackedFields.forEach((field)=>{
                 const input = filtroForm.querySelector(`[name="${field}"]`);
                 state[field] = input ? input.value : '';
             });
-            state.setores = setorSelectedIds();
+            multiFields.forEach((field)=>{
+                state[field] = widgets[field] ? selectedOf(widgets[field]) : [];
+            });
             return state;
         };
-        const applyState = (state)=>{
-            trackedFields.forEach((field)=>{
-                const input = filtroForm.querySelector(`[name="${field}"]`);
-                if (input && Object.prototype.hasOwnProperty.call(state, field)) {
-                    input.value = String(state[field] ?? '');
-                }
-            });
-            if (Array.isArray(state.setores)) {
-                const wanted = state.setores.map(String);
-                setorCheckboxes().forEach((el)=>{
-                    el.checked = wanted.includes(String(el.value));
-                });
-                updateSetorLabel();
-            }
+        // Estado salvo por versoes anteriores guardava cliente/departamento/status/farol como texto.
+        const multiValuesFromState = (state, field)=>{
+            if (Array.isArray(state[field])) return state[field].map(String).filter(Boolean);
+            const legacy = state[legacyFields[field]];
+            return (typeof legacy === 'string' && legacy !== '') ? [legacy] : [];
         };
         const hasMeaningfulState = (state)=>{
-            if (Array.isArray(state.setores) && state.setores.length > 0) {
+            if (multiFields.some((field)=>multiValuesFromState(state, field).length > 0)) {
                 return true;
             }
             return trackedFields.some((field)=>{
@@ -387,15 +499,23 @@
         };
         const hasExplicitFilters = ()=>{
             const params = new URLSearchParams(window.location.search);
-            if (params.getAll('setores[]').some((value)=>String(value ?? '') !== '')) {
-                return true;
-            }
-            return trackedFields.some((field)=>{
-                if (!params.has(field)) {
-                    return false;
-                }
-                return params.getAll(field).some((value)=>String(value ?? '') !== '');
+            const keys = trackedFields.slice();
+            multiFields.forEach((field)=>{
+                keys.push(field, field + '[]', legacyFields[field]);
             });
+            return keys.some((key)=>params.getAll(key).some((value)=>String(value ?? '') !== ''));
+        };
+        const stateToQuery = (state)=>{
+            const params = new URLSearchParams();
+            params.set('route', 'auditorias/index');
+            multiFields.forEach((field)=>{
+                multiValuesFromState(state, field).forEach((value)=>params.append(field + '[]', value));
+            });
+            trackedFields.forEach((field)=>{
+                const value = String(state[field] ?? '');
+                if (value !== '') params.set(field, value);
+            });
+            return params.toString();
         };
         const saveState = ()=>{
             try {
@@ -415,9 +535,9 @@
                 if (rawState) {
                     const parsed = JSON.parse(rawState);
                     if (parsed && typeof parsed === 'object' && hasMeaningfulState(parsed)) {
-                        applyState(parsed);
-                        syncDepartamentos();
-                        window.requestAnimationFrame(()=>filtroForm.submit());
+                        // Recarrega com os filtros salvos na URL (o servidor remonta
+                        // Departamento/Setor conforme as empresas e preserva a paginacao).
+                        window.location.replace('index.php?' + stateToQuery(parsed));
                         return;
                     }
                 }
@@ -426,12 +546,6 @@
             }
         } catch (e) {
         }
-        syncDepartamentos();
-        filtroCliente?.addEventListener('change', ()=>{
-            syncDepartamentos();
-            saveState();
-            filtroForm.submit();
-        });
         document.querySelectorAll('.sort-link').forEach((el)=>{
             el.addEventListener('click', ()=>{
                 const col = el.getAttribute('data-col');
@@ -452,10 +566,6 @@
                 filtroForm.submit();
             }, 450);
         });
-        filtroForm.querySelector('[name="status"]')?.addEventListener('change', ()=>{ saveState(); filtroForm.submit(); });
-        filtroForm.querySelector('[name="farol"]')?.addEventListener('change', ()=>{ saveState(); filtroForm.submit(); });
-        filtroForm.querySelector('[name="departamento"]')?.addEventListener('change', ()=>{ saveState(); filtroForm.submit(); });
-        filtroForm.querySelector('[name="setor"]')?.addEventListener('change', ()=>{ saveState(); filtroForm.submit(); });
         filtroForm.querySelector('[name="inicio"]')?.addEventListener('change', saveState);
         filtroForm.querySelector('[name="fim"]')?.addEventListener('change', saveState);
         clearFiltersLink?.addEventListener('click', clearSavedState);

@@ -61,8 +61,9 @@ class AuditoriasController extends BaseController
         $total = (int)$result['total'];
         $totalPages = max(1, (int)ceil($total / $per));
         $clientes = $this->clientesCached();
-        $departamentos = !empty($filters['cliente']) ? $this->departamentosCached((int)$filters['cliente']) : $this->departamentosCached(0);
-        $setores = !empty($filters['cliente']) ? $this->setoresCached((int)$filters['cliente']) : [];
+        $clientesSel = array_values(array_filter(array_map('intval', $filters['clientes'] ?? []), static fn(int $v): bool => $v > 0));
+        $departamentos = $this->departamentosForClientes($clientesSel);
+        $setores = $this->setoresForClientes($clientesSel);
         AuditLogger::log('auditoria_metrics_calculated', 'auditoria', null, [
             'filters' => $filters,
             'geral_count' => (int)($metrics['geral']['count'] ?? 0),
@@ -687,8 +688,9 @@ class AuditoriasController extends BaseController
         $data = $this->auditorias->executiveReportData($filters);
         $resumoExecutivo = $this->buildResumoExecutivo($data, $filters);
         $clientes = $this->clientesCached();
-        $departamentos = !empty($filters['cliente']) ? $this->departamentosCached((int)$filters['cliente']) : $this->departamentosCached(0);
-        $setores = !empty($filters['cliente']) ? $this->setoresCached((int)$filters['cliente']) : [];
+        $clientesSel = array_values(array_filter(array_map('intval', $filters['clientes'] ?? []), static fn(int $v): bool => $v > 0));
+        $departamentos = $this->departamentosForClientes($clientesSel);
+        $setores = $this->setoresForClientes($clientesSel);
         AuditLogger::log('auditoria_relatorio_executivo', 'auditoria', null, [
             'filters' => $filters,
             'total_auditorias' => $data['total_auditorias'],
@@ -1558,51 +1560,234 @@ class AuditoriasController extends BaseController
         $this->apiFinalize();
     }
 
+    /**
+     * Le uma lista de valores do GET aceitando a chave nova (array: clientes[])
+     * e a antiga (escalar: cliente=3), remove vazios/duplicados e devolve
+     * strings. Nao valida contra o catalogo - isso e' feito por quem chama.
+     *
+     * @param array<int,string> $keys
+     * @return array<int,string>
+     */
+    private function requestList(array $keys): array
+    {
+        $out = [];
+        foreach ($keys as $key) {
+            if (!isset($_GET[$key])) {
+                continue;
+            }
+            $raw = is_array($_GET[$key]) ? $_GET[$key] : [$_GET[$key]];
+            foreach ($raw as $item) {
+                if (!is_scalar($item)) {
+                    continue;
+                }
+                $item = trim((string)$item);
+                if ($item === '' || $item === '0') {
+                    continue;
+                }
+                $out[$item] = $item;
+            }
+        }
+        return array_values($out);
+    }
+
+    /**
+     * Ids estritamente numericos (digitos) maiores que zero. "1 OR 1=1" ou
+     * "3abc" NAO viram 1/3 (intval() faria isso): sao descartados.
+     *
+     * @param array<int,string> $raw
+     * @return array<int,int>
+     */
+    private function strictIds(array $raw): array
+    {
+        $ids = [];
+        foreach ($raw as $item) {
+            if (ctype_digit($item) && (int)$item > 0) {
+                $ids[(int)$item] = (int)$item;
+            }
+        }
+        return array_values($ids);
+    }
+
+    /**
+     * Item 11: interpreta os filtros do cabecalho de Auditorias (index, API,
+     * Relatorio Executivo e PDF compartilham esta unica funcao).
+     *
+     * - Empresa/Departamento/Setor/Status/Farol aceitam varios valores
+     *   (clientes[], departamentos[], setores[], status[], farol[]); as chaves
+     *   antigas escalares (cliente, departamento, setor, status, farol)
+     *   continuam aceitas.
+     * - Empresa: usuario nao-Instituto so pode consultar empresas do proprio
+     *   escopo. Qualquer id fora dele segue a politica ja existente para
+     *   "cliente" nao autorizado (404 sem revelar o recurso) - a selecao
+     *   multipla nao amplia o escopo. Sem empresa selecionada, o escopo
+     *   efetivo e' o conjunto autorizado (aplicado no model via tenant); quando
+     *   o usuario so tem UMA empresa autorizada ela e' assumida (comportamento
+     *   anterior, necessario para carregar Departamento/Setor).
+     * - Departamento/Setor: validados contra o catalogo das empresas
+     *   efetivamente selecionadas; ids que nao pertencem a elas sao descartados
+     *   e contabilizados em 'ignorados' (a tela avisa o usuario).
+     * - Status/Farol: validados contra os valores possiveis.
+     * - Informou valores e nenhum e' valido: o filtro vira uma lista invalida
+     *   ([0] / ['__invalido__']), que o model transforma em "nenhum resultado"
+     *   (nunca em "sem filtro").
+     */
     private function collectFilters(): array
     {
         $inicio = AuditoriaValidator::normalizeDate((string)($_GET['inicio'] ?? ''));
         $fim = AuditoriaValidator::normalizeDate((string)($_GET['fim'] ?? ''));
-        $cliente = (int)($this->resolveScopedClienteId((int)($_GET['cliente'] ?? 0)) ?? 0);
+        $ignorados = [];
 
-        // Item 02: "setor" (int unico) -> "setores" (array). O navegador manda
-        // so a chave logica (id); aqui ela e' validada contra os setores
-        // realmente disponiveis para o cliente ja resolvido/escopado acima
-        // (setoresCached() reaproveita SetorModel::allByCliente(), que so
-        // devolve setores da empresa selecionada) - nenhum id cru do GET
-        // chega as queries sem passar por essa lista permitida. "setor"
-        // (singular) continua aceito por compatibilidade - a tela de
-        // Relatório Executivo ainda usa um <select> único e não foi tocada
-        // nesta entrega (fora do escopo do Item 02).
-        $setoresRaw = $_GET['setores'] ?? [];
-        if (!is_array($setoresRaw)) {
-            $setoresRaw = $setoresRaw !== '' ? [$setoresRaw] : [];
+        // ---- Empresas ----
+        $clientesRaw = $this->requestList(['clientes', 'cliente']);
+        $clientesRequested = $this->strictIds($clientesRaw);
+        $clientesInvalidInput = $clientesRaw !== [] && empty($clientesRequested);
+        $clientes = [];
+        if (!Auth::isInstituto()) {
+            $allowed = array_map('intval', $this->scopedClienteIds());
+            $forbidden = array_values(array_diff($clientesRequested, $allowed));
+            if (!empty($forbidden)) {
+                $this->denyAccess('Empresa fora do escopo autorizado.', (string)($_GET['route'] ?? ''), (int)$forbidden[0], $this->isAjaxRequest());
+                return [];
+            }
+            $clientes = $clientesRequested;
+            if (empty($clientes) && !$clientesInvalidInput && count($allowed) === 1) {
+                $clientes = $allowed;
+            }
+        } elseif (!empty($clientesRequested)) {
+            $known = array_map('intval', array_column($this->clientesCached(), 'id'));
+            $clientes = array_values(array_intersect($clientesRequested, $known));
+            if (count($clientes) < count($clientesRequested)) {
+                $ignorados['clientes'] = count($clientesRequested) - count($clientes);
+            }
+            if (empty($clientes)) {
+                $clientesInvalidInput = true;
+            }
         }
-        $legacySetor = (int)($_GET['setor'] ?? 0);
-        if ($legacySetor > 0) {
-            $setoresRaw[] = $legacySetor;
+        if ($clientesInvalidInput) {
+            $clientes = [0];
         }
-        $setoresRequested = array_values(array_unique(array_filter(
-            array_map('intval', $setoresRaw),
-            static fn(int $v): bool => $v > 0
-        )));
+        $clientesReais = array_values(array_filter($clientes, static fn(int $v): bool => $v > 0));
+
+        // ---- Setores (dependem das empresas selecionadas) ----
+        $setoresRaw = $this->requestList(['setores', 'setor']);
+        $setoresRequested = $this->strictIds($setoresRaw);
         $setores = [];
-        if (!empty($setoresRequested) && $cliente > 0) {
-            $allowedSetorIds = array_map('intval', array_column($this->setoresCached($cliente), 'id'));
+        if (!empty($setoresRequested) && !empty($clientesReais)) {
+            $allowedSetorIds = array_map('intval', array_column($this->setoresForClientes($clientesReais), 'id'));
             $setores = array_values(array_intersect($setoresRequested, $allowedSetorIds));
+        }
+        if (count($setores) < count($setoresRequested)) {
+            $ignorados['setores'] = count($setoresRequested) - count($setores);
+        }
+        if (!empty($setoresRaw) && empty($setoresRequested)) {
+            $setores = [0]; // so lixo/nao numerico: nao retorna nada (nunca "sem filtro")
+        }
+
+        // ---- Departamentos (dependem das empresas selecionadas, quando ha) ----
+        $departamentosRaw = $this->requestList(['departamentos', 'departamento']);
+        $departamentosRequested = $this->strictIds($departamentosRaw);
+        $departamentos = [];
+        if (!empty($departamentosRaw) && empty($departamentosRequested)) {
+            $departamentos = [0];
+        } elseif (!empty($departamentosRequested)) {
+            $allowedDepIds = array_map('intval', array_column($this->departamentosForClientes($clientesReais), 'id'));
+            $departamentos = array_values(array_intersect($departamentosRequested, $allowedDepIds));
+            if (count($departamentos) < count($departamentosRequested)) {
+                $ignorados['departamentos'] = count($departamentosRequested) - count($departamentos);
+            }
+            if (empty($departamentos)) {
+                $departamentos = [0];
+            }
+        }
+
+        // ---- Status / Farol ----
+        $status = $this->requestList(['status']);
+        if (!empty($status)) {
+            $status = array_values(array_intersect($status, ['Agendada', 'Em Auditoria', 'Realizada']));
+            if (empty($status)) {
+                $status = ['__invalido__'];
+            }
+        }
+        $farol = $this->requestList(['farol']);
+        if (!empty($farol)) {
+            $farol = array_values(array_intersect($farol, ['vermelho', 'amarelo', 'verde']));
+            if (empty($farol)) {
+                $farol = ['__invalido__'];
+            }
         }
 
         return [
-            'cliente' => $cliente > 0 ? $cliente : null,
-            'departamento' => (int)($_GET['departamento'] ?? 0) ?: null,
+            'clientes' => $clientes,
+            // Primeira empresa real, para telas que ainda usam um unico valor.
+            'cliente' => $clientesReais[0] ?? null,
+            'departamentos' => $departamentos,
             'setores' => $setores,
-            'status' => ($_GET['status'] ?? '') ?: null,
-            'farol' => ($_GET['farol'] ?? '') ?: null,
+            'status' => $status,
+            'farol' => $farol,
             'inicio' => $inicio,
             'fim' => $fim,
             'sort_col' => ($_GET['sort_col'] ?? 'data'),
             'sort_dir' => ($_GET['sort_dir'] ?? 'desc'),
             'q' => trim((string)($_GET['q'] ?? '')),
+            'ignorados' => $ignorados,
         ];
+    }
+
+    /**
+     * Setores das empresas selecionadas. Cada linha recebe 'clientes' (ids das
+     * empresas selecionadas as quais o setor pertence) - usado pela tela para
+     * podar selecoes quando uma empresa e' removida. Reaproveita o cache de
+     * sessao por empresa (setoresCached) e o escopo do SetorModel.
+     *
+     * @param array<int,int> $clienteIds
+     */
+    private function setoresForClientes(array $clienteIds): array
+    {
+        $merged = [];
+        foreach (array_values(array_unique(array_map('intval', $clienteIds))) as $cid) {
+            if ($cid <= 0) {
+                continue;
+            }
+            foreach ($this->setoresCached($cid) as $row) {
+                $id = (int)$row['id'];
+                if (!isset($merged[$id])) {
+                    $row['clientes'] = [];
+                    $merged[$id] = $row;
+                }
+                $merged[$id]['clientes'][] = $cid;
+            }
+        }
+        return array_values($merged);
+    }
+
+    /**
+     * Departamentos das empresas selecionadas; sem empresa selecionada, todos
+     * os departamentos visiveis ao usuario (comportamento anterior). Cada
+     * linha recebe 'clientes' (empresas selecionadas as quais pertence).
+     *
+     * @param array<int,int> $clienteIds
+     */
+    private function departamentosForClientes(array $clienteIds): array
+    {
+        $clienteIds = array_values(array_filter(array_unique(array_map('intval', $clienteIds)), static fn(int $v): bool => $v > 0));
+        if (empty($clienteIds)) {
+            return array_map(static function (array $row): array {
+                $row['clientes'] = [(int)($row['cliente_id'] ?? 0)];
+                return $row;
+            }, $this->departamentosCached(0));
+        }
+        $merged = [];
+        foreach ($clienteIds as $cid) {
+            foreach ($this->departamentosCached($cid) as $row) {
+                $id = (int)$row['id'];
+                if (!isset($merged[$id])) {
+                    $row['clientes'] = [];
+                    $merged[$id] = $row;
+                }
+                $merged[$id]['clientes'][] = $cid;
+            }
+        }
+        return array_values($merged);
     }
 
     private function payloadFromRequest(array $src): array
