@@ -94,7 +94,8 @@ if ($fnCarteira === null) { failFast('Função JS renderCarteira() não encontra
 foreach (['json?.cronograma?.pct', 'json?.auditorias?.media_conformidade_pct', 'json?.indicadores?.media_atingimento_pct'] as $campo) {
     if (!str_contains($fnCarteira, $campo)) { failFast("renderCarteira() deveria ler $campo (mesmo campo usado pelos cards) - sem cálculo paralelo"); }
 }
-if (substr_count($fnCarteira, 'renderCarteiraLinha(') !== 3) { failFast('renderCarteira() deveria chamar renderCarteiraLinha() exatamente 3 vezes (uma por indicador)'); }
+if (substr_count($fnCarteira, 'renderCarteiraLinha(') !== 4) { failFast('renderCarteira() deveria chamar renderCarteiraLinha() 4 vezes (3 indicadores + Desempenho Médio)'); }
+if (!str_contains($fnCarteira, 'json?.desempenho?.media_pct')) { failFast('renderCarteira() deveria exibir json.desempenho.media_pct (calculado no servidor)'); }
 ok('renderCarteira() lê EXATAMENTE os mesmos 3 campos dos cards (cronograma.pct, auditorias.media_conformidade_pct, indicadores.media_atingimento_pct)');
 
 $fnLoadMetrics = extractJsFunction($view, 'loadMetrics');
@@ -176,5 +177,37 @@ if (!str_contains($asideReal, '>1</span> empresa(s)')) { failFast('Carteira Atua
 if (!preg_match('/dashCarteiraPeriodLabel">[^<]*Janeiro[^<]*2026/', $asideReal)) { failFast('Carteira Atual deveria indicar o período (Janeiro/2026) no carregamento inicial'); }
 if (!str_contains($asideReal, '—%')) { failFast('Carteira Atual deveria iniciar com "—%" antes do primeiro carregamento via AJAX (mesmo estado inicial dos cards)'); }
 ok('Render real: nº de empresas e período preservados no bloco Carteira Atual; estado inicial "—%" igual aos cards');
+
+// ===================== 5. Desempenho Médio (Item 13) =====================
+foreach (['Desempenho Médio', 'dashCarteiraDesLabel', 'dashCarteiraDesFill'] as $needle) {
+    if (!str_contains($aside, $needle)) { failFast("Carteira atual deveria conter \"$needle\""); }
+}
+$mk = static fn(int $cronTotal, float $cronPct, ?float $aud, ?float $ind): array => [
+    'cronograma' => ['total' => $cronTotal, 'pct' => $cronPct],
+    'auditorias' => ['media_conformidade_pct' => $aud],
+    'indicadores' => ['media_atingimento_pct' => $ind],
+];
+$casos = [
+    'média simples 80/90/70 = 80' => [$mk(10, 80.0, 90.0, 70.0), 80.0, 3],
+    'arredonda a 2 casas (100/100/99 = 99,67)' => [$mk(5, 100.0, 100.0, 99.0), 99.67, 3],
+    'cronograma sem eventos não entra (90/70 = 80)' => [$mk(0, 0.0, 90.0, 70.0), 80.0, 2],
+    'auditorias sem dados não entra (80/60 = 70)' => [$mk(4, 80.0, null, 60.0), 70.0, 2],
+    'indicadores sem dados não entra (80/60 = 70)' => [$mk(4, 80.0, 60.0, null), 70.0, 2],
+    'zero REAL entra como 0 (0/90/90 = 60)' => [$mk(8, 0.0, 90.0, 90.0), 60.0, 3],
+    'acima de 100% usa o valor real (150/90/60 = 100)' => [$mk(3, 150.0, 90.0, 60.0), 100.0, 3],
+    'só um indicador com dados = o próprio valor' => [$mk(0, 0.0, null, 42.5), 42.5, 1],
+    'nenhum indicador com dados = null' => [$mk(0, 0.0, null, null), null, 0],
+];
+foreach ($casos as $nome => [$payloadCaso, $esperado, $qtd]) {
+    $r = DashboardController::desempenhoMedio($payloadCaso);
+    if ($r['media_pct'] !== $esperado || $r['componentes'] !== $qtd) {
+        failFast("Desempenho Médio: $nome | esperado " . var_export($esperado, true) . "/$qtd obtido " . json_encode($r));
+    }
+}
+ok('Desempenho Médio: média aritmética simples; sem dados fora da média; zero real conta; >100% real; vazio = null');
+if (!array_key_exists('media_pct', $metrics['desempenho'] ?? []) || $metrics['desempenho']['media_pct'] !== null || ($metrics['desempenho']['componentes'] ?? -1) !== 0) {
+    failFast('Empresa sem dados: payload.desempenho deveria ser media_pct=null, componentes=0. Obtido ' . json_encode($metrics['desempenho'] ?? null));
+}
+ok('Integração: computeMetrics() expõe desempenho (null sem dados), acompanhando os mesmos filtros dos 3 indicadores');
 
 echo "\nTodos os testes do bloco Carteira Atual passaram.\n";

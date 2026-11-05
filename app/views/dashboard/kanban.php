@@ -328,6 +328,14 @@ $latestItems = array_slice($latestItems, 0, 8);
             // (dashboard/metrics); renderCarteira() atualiza isso a cada
             // mudança de filtro, em sincronia com os cards (ver loadMetrics()).
             ?>
+            <div class="dash-mini-row" id="dashCarteiraDesempenhoRow">
+              <div class="flex items-center justify-between gap-3">
+                <strong>Desempenho Médio</strong>
+                <small id="dashCarteiraDesLabel">—%</small>
+              </div>
+              <div class="dash-mini-track"><div class="dash-mini-fill" id="dashCarteiraDesFill" style="width: 0%;"></div></div>
+              <small id="dashCarteiraDesNota" style="color:rgba(255,255,255,.74)">Média simples de Cronograma, Auditorias e Indicadores Estratégicos com dados.</small>
+            </div>
             <div class="dash-mini-row">
               <div class="flex items-center justify-between gap-3">
                 <strong>Cumprimento do Cronograma</strong>
@@ -700,6 +708,9 @@ $latestItems = array_slice($latestItems, 0, 8);
       carteiraAudFill: document.getElementById('dashCarteiraAudFill'),
       carteiraIndLabel: document.getElementById('dashCarteiraIndLabel'),
       carteiraIndFill: document.getElementById('dashCarteiraIndFill'),
+      carteiraDesLabel: document.getElementById('dashCarteiraDesLabel'),
+      carteiraDesFill: document.getElementById('dashCarteiraDesFill'),
+      carteiraDesNota: document.getElementById('dashCarteiraDesNota'),
       planoTotal: document.getElementById('dashPlanoTotal'),
       planoChart: document.getElementById('dashPlanoChart'),
       planoSummary: document.getElementById('dashPlanoSummary'),
@@ -939,6 +950,16 @@ $latestItems = array_slice($latestItems, 0, 8);
       renderCarteiraLinha(dash.carteiraCronLabel, dash.carteiraCronFill, cronPct);
       renderCarteiraLinha(dash.carteiraAudLabel, dash.carteiraAudFill, audMedia === null || audMedia === undefined ? null : Number(audMedia));
       renderCarteiraLinha(dash.carteiraIndLabel, dash.carteiraIndFill, indMedia === null || indMedia === undefined ? null : Number(indMedia));
+      // Desempenho Médio: calculado no servidor (DashboardController::desempenhoMedio,
+      // média aritmética simples dos indicadores COM dados); aqui só é exibido.
+      const desMedia = json?.desempenho?.media_pct;
+      const desQtd = Number(json?.desempenho?.componentes ?? 0);
+      renderCarteiraLinha(dash.carteiraDesLabel, dash.carteiraDesFill, desMedia === null || desMedia === undefined ? null : Number(desMedia));
+      if (dash.carteiraDesNota) {
+        dash.carteiraDesNota.textContent = desQtd > 0
+          ? `Média simples de ${desQtd} de 3 indicadores com dados no período.`
+          : 'Sem indicadores com dados no período.';
+      }
     }
 
     function renderPlano(plano) {

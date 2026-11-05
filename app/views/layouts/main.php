@@ -174,6 +174,22 @@ $brandFooter = \App\Core\AppBrand::FOOTER_LABEL;
                             <?= $navLink('pessoas/visaoGeral', 'bar-chart-2', 'Visão Geral', $isPessoasVisao, 'submenu-link') ?>
                             <?= $navLink('pessoas/index', 'trending-up', 'Avaliações de Desempenho', strpos($r,'pessoas/')===0 && !$isPessoasVisao && !$isPessoasPdi && !$isPessoasOperacional, 'submenu-link') ?>
                             <?= $navLink('pessoas/pdiIndex', 'target', 'PDI', $isPessoasPdi, 'submenu-link') ?>
+                            <?php
+                            // Telas operacionais do Pilar de Pessoas (antes só acessíveis pela faixa de
+                            // navegação interna): cada link só aparece se o usuário puder acessar a rota.
+                            $canPessoasGaps = $user && \App\Core\AccessControl::canAccessRoute('pessoas/gaps', 'GET', $user);
+                            $canPessoasFeedbacks = $user && \App\Core\AccessControl::canAccessRoute('pessoas/feedbacks', 'GET', $user);
+                            $canPessoasAcoes = $user && \App\Core\AccessControl::canAccessRoute('pessoas/acoes', 'GET', $user);
+                            ?>
+                            <?php if ($canPessoasGaps): ?>
+                            <?= $navLink('pessoas/gaps', 'alert-triangle', 'GAPs', strpos($r,'pessoas/gap')===0, 'submenu-link') ?>
+                            <?php endif; ?>
+                            <?php if ($canPessoasFeedbacks): ?>
+                            <?= $navLink('pessoas/feedbacks', 'message-square', 'Feedbacks', strpos($r,'pessoas/feedback')===0, 'submenu-link') ?>
+                            <?php endif; ?>
+                            <?php if ($canPessoasAcoes): ?>
+                            <?= $navLink('pessoas/acoes', 'check-circle', 'Ações de Melhoria', strpos($r,'pessoas/acao')===0, 'submenu-link') ?>
+                            <?php endif; ?>
                             <?php endif; ?>
                             <?php if ($canTreinamentos): ?>
                             <?= $navLink('treinamentos/index', 'award', 'Treinamentos', strpos($r,'treinamentos/')===0, 'submenu-link') ?>

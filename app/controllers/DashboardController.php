@@ -332,6 +332,12 @@ class DashboardController extends BaseController
                 'total_eventos' => 0,
                 'media_atingimento_pct' => null,
             ],
+            // Desempenho Medio (Carteira Atual): media aritmetica simples dos
+            // percentuais de Cronograma, Auditorias e Indicadores Estrategicos.
+            'desempenho' => [
+                'media_pct' => null,
+                'componentes' => 0,
+            ],
             'treinamentos' => [
                 'planejados' => 0,
                 'realizados' => 0,
@@ -524,7 +530,39 @@ class DashboardController extends BaseController
             $payload['treinamentos']['participacao_pct'] = $ins > 0 ? round(($pres / $ins) * 100, 2) : 0.0;
         }
 
+        $payload['desempenho'] = self::desempenhoMedio($payload);
         return $payload;
+    }
+
+    /**
+     * Desempenho Medio da Carteira Atual: media aritmetica SIMPLES (sem peso)
+     * dos percentuais ja calculados para Cronograma, Auditorias e Indicadores
+     * Estrategicos - nenhuma consulta/formula paralela.
+     *
+     * - Indicador SEM dados nao entra na media (nao conta como 0%): Cronograma
+     *   sem eventos no periodo (total = 0); Auditorias/Indicadores com media null.
+     * - Zero REAL (ex.: cronograma com eventos e nenhum finalizado) entra como 0.
+     * - Valor acima de 100% entra com o valor real (sem limitar a 100).
+     * - Nenhum indicador com dados -> media null (exibida como "—%").
+     *
+     * @return array{media_pct:?float,componentes:int}
+     */
+    public static function desempenhoMedio(array $payload): array
+    {
+        $valores = [];
+        if ((int)($payload['cronograma']['total'] ?? 0) > 0 && isset($payload['cronograma']['pct'])) {
+            $valores[] = (float)$payload['cronograma']['pct'];
+        }
+        foreach ([['auditorias', 'media_conformidade_pct'], ['indicadores', 'media_atingimento_pct']] as [$bloco, $campo]) {
+            $v = $payload[$bloco][$campo] ?? null;
+            if ($v !== null) {
+                $valores[] = (float)$v;
+            }
+        }
+        if (empty($valores)) {
+            return ['media_pct' => null, 'componentes' => 0];
+        }
+        return ['media_pct' => round(array_sum($valores) / count($valores), 2), 'componentes' => count($valores)];
     }
 
     /**
