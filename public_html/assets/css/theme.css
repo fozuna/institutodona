@@ -298,6 +298,10 @@ html .text-brand-pink { color: #be3a54; }
 .dark .text-gray-500 { color: #aab2bf; }
 .dark .text-gray-600 { color: #cbd5e1; }
 .dark .text-gray-700 { color: #d1d5db; }
+/* Cores semanticas de status (Indicadores/Painel): vermelho/verde/ambar 600-700 reprovavam no escuro (ex.: red-700 = 2,74:1 sobre #111827). Selos com bg-* claro nao entram (mantem o par original). */
+.dark .text-red-600:not([class*="bg-"]), .dark .text-red-700:not([class*="bg-"]) { color: #fca5a5; }
+.dark .text-green-600:not([class*="bg-"]), .dark .text-green-700:not([class*="bg-"]) { color: #86efac; }
+.dark .text-amber-600:not([class*="bg-"]), .dark .text-amber-700:not([class*="bg-"]) { color: #fcd34d; }
 .dark .text-gray-800, .dark .text-gray-900 { color: #e5e7eb; }
 .dark .text-brand-brown { color: #cbd5e1; }
 .dark .text-brand-red { color: #ff7a59; }
