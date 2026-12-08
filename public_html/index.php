@@ -40,6 +40,7 @@ use App\Controllers\ErrorController;
 use App\Controllers\PessoasModelosController;
 use App\Controllers\PessoasCiclosController;
 use App\Controllers\PessoasGestaoController;
+use App\Controllers\PessoasImpressaoController;
 use App\Controllers\PessoasPdiController;
 use App\Controllers\PessoasVisaoController;
 use App\Controllers\PessoasOperacionalController;
@@ -732,6 +733,9 @@ switch ($route) {
         break;
     case 'pessoas/gapCreate':
         (new PessoasGestaoController())->gapCreate();
+        break;
+    case 'pessoas/imprimir':
+        (new PessoasImpressaoController())->imprimir();
         break;
     case 'pessoas/gapShow':
         (new PessoasGestaoController())->gapShow();

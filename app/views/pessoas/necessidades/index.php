@@ -77,7 +77,8 @@ $atalho = static fn(array $extra): string => 'index.php?' . http_build_query(arr
                 <?php else: ?>—<?php endif; ?>
               </td>
               <td class="p-3 text-xs"><?= htmlspecialchars(DateHelper::formatDate((string)$n['created_at'])) ?></td>
-              <td class="p-3 text-right whitespace-nowrap"><a class="text-brand-pink font-semibold" href="index.php?route=pessoas/acaoShow&id=<?= (int)$n['acao_melhoria_id'] ?>"><?= $n['status'] === 'pendente' ? 'Atender' : 'Abrir ação' ?></a></td>
+              <td class="p-3 text-right whitespace-nowrap"><a class="text-brand-pink font-semibold" href="index.php?route=pessoas/acaoShow&id=<?= (int)$n['acao_melhoria_id'] ?>"><?= $n['status'] === 'pendente' ? 'Atender' : 'Abrir ação' ?></a>
+                <a class="ml-3 text-gray-600 font-semibold" target="_blank" rel="noopener" href="index.php?route=pessoas/imprimir&tipo=necessidade&id=<?= (int)$n['id'] ?>">Imprimir</a></td>
             </tr>
           <?php endforeach; ?>
         </tbody>

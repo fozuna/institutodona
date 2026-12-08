@@ -13,6 +13,8 @@ $csrf = \App\Core\Security::csrfToken();
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-xl md:text-2xl font-bold text-brand-black">Resultado da Avaliação</h1>
     <div class="flex flex-wrap gap-2">
+      <a class="px-4 py-2 rounded-lg bg-gray-200 text-brand-brown text-sm" target="_blank" rel="noopener" href="index.php?route=pessoas/imprimir&tipo=avaliacao&id=<?= (int)$avaliacao['id'] ?>">Imprimir</a>
+      <a class="px-4 py-2 rounded-lg bg-brand-red text-white text-sm" href="index.php?route=pessoas/imprimir&tipo=avaliacao&id=<?= (int)$avaliacao['id'] ?>&formato=pdf">Baixar PDF</a>
       <a class="px-4 py-2 rounded-lg bg-gray-200 text-brand-brown text-sm" href="index.php?route=pessoas/colaboradorHistorico&id=<?= (int)$avaliacao['colaborador_id'] ?>">Histórico do colaborador</a>
       <a class="px-4 py-2 rounded-lg bg-gray-200 text-brand-brown text-sm" href="index.php?route=pessoas/cicloShow&id=<?= (int)$avaliacao['ciclo_id'] ?>">Voltar ao ciclo</a>
     </div>

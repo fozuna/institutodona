@@ -7,6 +7,7 @@ $tipoClasses = PessoasGestaoConfig::feedbackTipoClasses();
 ?>
 <div class="p-4 md:p-6 space-y-6 max-w-3xl mx-auto">
   <?php $pessoasSubnavAtivo = 'feedbacks'; require __DIR__ . '/../_subnav.php'; ?>
+  <?php $imprimirTipo = 'feedback'; $imprimirId = (int)$feedback['id']; require __DIR__ . '/../_imprimir.php'; ?>
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <h1 class="text-xl md:text-2xl font-bold text-brand-black"><?= htmlspecialchars($feedback['titulo']) ?></h1>

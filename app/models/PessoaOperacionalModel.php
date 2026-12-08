@@ -178,6 +178,26 @@ class PessoaOperacionalModel extends BaseModel
         return $this->paginar($from, $where, $select, $order, $p, $page, $per);
     }
 
+    /** Necessidade de treinamento individual (detalhe/impressao), sempre dentro do escopo do usuario. */
+    public function findNecessidade(int $id): ?array
+    {
+        $p = ['id' => $id];
+        $scope = $this->tenantInCondition('n.empresa_id', $p, 'nfn');
+        $stmt = $this->db->prepare(
+            "SELECT n.*, col.nome AS colaborador_nome, c.nome_empresa AS empresa_nome,
+                    ac.titulo AS acao_titulo, t.nome AS treinamento_nome
+             FROM pessoas_necessidades_treinamento n
+             JOIN colaboradores col ON col.id = n.colaborador_id
+             JOIN clientes c ON c.id = n.empresa_id
+             LEFT JOIN pessoas_acoes_melhoria ac ON ac.id = n.acao_melhoria_id
+             LEFT JOIN treinamentos t ON t.id = n.treinamento_id
+             WHERE n.id = :id AND $scope"
+        );
+        $stmt->execute($p);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
     // ---------------------------------------------------------------
     // Feedbacks (Sprint 05.1)
     // ---------------------------------------------------------------
