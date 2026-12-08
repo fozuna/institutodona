@@ -38,10 +38,12 @@ class ManuaisController extends BaseController
 
         $clientes = $this->clientes->all();
         $departamentos = $empresaId > 0 ? $this->departamentos->allByCliente($empresaId) : $this->departamentos->all();
+        $statusFiltro = ManualModel::normalizeStatus($_GET['status'] ?? null);
         $filters = [
             'empresa_id' => $empresaId > 0 ? $empresaId : null,
             'departamento_id' => $departamentoId > 0 ? $departamentoId : null,
             'nome' => $nome,
+            'status' => $statusFiltro,
             'sort_col' => $sortCol,
             'sort_dir' => $sortDir,
         ];
@@ -95,6 +97,8 @@ class ManuaisController extends BaseController
             'canDeleteManuais' => ManualModel::canDelete(),
             'portalLinks' => $portalLinks,
             'portalLinksInativos' => $portalLinksInativos,
+            'selectedStatus' => $statusFiltro,
+            'pendentesCount' => $canManageManuais ? $this->manuais->countPendentes($empresaId > 0 ? $empresaId : null) : 0,
             'mostrarLinksInativos' => $mostrarLinksInativos,
         ]);
     }
@@ -292,6 +296,24 @@ class ManuaisController extends BaseController
             'usuario_id' => (int)($_SESSION['user']['id'] ?? 0),
         ]);
         $_SESSION['flash_success'] = 'Manual atualizado com sucesso.';
+        if ((string)($_POST['publicar'] ?? '') === '1' && ($current['status'] ?? ManualModel::STATUS_PUBLICADO) === ManualModel::STATUS_PRE_CADASTRO) {
+            if ($arquivoRel === '') {
+                unset($_SESSION['flash_success']);
+                $_SESSION['flash_error'] = 'Anexe um arquivo antes de publicar o manual.';
+                $this->redirect('index.php?route=manuais/edit&id=' . $id);
+                return;
+            }
+            if ($this->manuais->publish($id)) {
+                AuditLogger::log('manual_publicado', 'manual', $id, [
+                    'empresa_id' => $empresaId,
+                    'usuario_id' => (int)($_SESSION['user']['id'] ?? 0),
+                ]);
+                $_SESSION['flash_success'] = 'Manual publicado com sucesso.';
+            } else {
+                unset($_SESSION['flash_success']);
+                $_SESSION['flash_error'] = 'Não foi possível publicar o manual.';
+            }
+        }
         $this->redirect('index.php?route=manuais/index&empresa_id=' . $empresaId);
     }
 
@@ -398,7 +420,51 @@ class ManuaisController extends BaseController
             return;
         }
         $file = $_FILES['arquivo'] ?? null;
-        if (!is_array($file) || empty($file['name'])) {
+        $semArquivo = !is_array($file) || empty($file['name']);
+        if ($semArquivo && (string)($_POST['pre_cadastro'] ?? '') === '1') {
+            // Pre-cadastro: registra o manual sem arquivo; o arquivo e anexado e o manual publicado depois.
+            $manualId = $this->manuais->create([
+                'empresa_id' => $empresaId,
+                'departamento_id' => $departamentoId,
+                'nome' => $nome,
+                'descricao' => $descricao !== '' ? $descricao : null,
+                'status' => ManualModel::STATUS_PRE_CADASTRO,
+                'usuario_id' => (int)($_SESSION['user']['id'] ?? 0),
+            ]);
+            if ($manualId <= 0) {
+                http_response_code(500);
+                $msg = 'Falha ao registrar o pré-cadastro.';
+                if ($isAjax) {
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode(['ok' => false, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+                    return;
+                }
+                echo $msg;
+                return;
+            }
+            $empresaPre = $this->clientes->find($empresaId);
+            $filiaisPre = $_POST['filiais_ids'] ?? [];
+            if ($empresaPre && (int)($empresaPre['is_matriz'] ?? 1) === 1 && is_array($filiaisPre)) {
+                $allowedPre = array_values(array_map('intval', array_column($this->clientes->filiaisByMatriz($empresaId), 'id')));
+                $this->manuais->replaceFilialLinks($manualId, array_values(array_intersect(array_values(array_unique(array_filter(array_map('intval', $filiaisPre)))), $allowedPre)));
+            }
+            AuditLogger::log('manual_pre_cadastro', 'manual', $manualId, [
+                'empresa_id' => $empresaId,
+                'departamento_id' => $departamentoId,
+                'nome' => $nome,
+                'usuario_id' => (int)($_SESSION['user']['id'] ?? 0),
+            ]);
+            $redirectPre = 'index.php?route=manuais/index&empresa_id=' . $empresaId . '&status=pre_cadastro';
+            $_SESSION['flash_success'] = 'Pré-cadastro registrado. Anexe o arquivo e publique quando estiver pronto.';
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => true, 'redirect' => $redirectPre], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+            $this->redirect($redirectPre);
+            return;
+        }
+        if ($semArquivo) {
             http_response_code(400);
             if ($isAjax) {
                 header('Content-Type: application/json; charset=utf-8');
@@ -568,6 +634,12 @@ class ManuaisController extends BaseController
         if (!$manual) {
             http_response_code(404);
             echo 'Manual não encontrado.';
+            return;
+        }
+        if (($manual['status'] ?? ManualModel::STATUS_PUBLICADO) !== ManualModel::STATUS_PUBLICADO || empty($manual['arquivo'])) {
+            // Pre-cadastro (sem arquivo / nao publicado) nunca e baixavel, nem pelo portal.
+            http_response_code(404);
+            echo 'Arquivo indisponível.';
             return;
         }
         $portal = $this->validatePortalSession();

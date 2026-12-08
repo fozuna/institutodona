@@ -140,6 +140,16 @@ $hasActiveFilters = ($selectedEmpresa > 0) || ($selectedDepartamento > 0) || ($s
           <?php endforeach; ?>
         </select>
       </div>
+      <?php if ($canManageManuais): ?>
+      <div class="w-full sm:w-auto sm:flex-1 sm:min-w-[160px]">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Situação</label>
+        <select name="status" class="h-9 w-full rounded-md border border-slate-300 px-3 text-sm">
+          <option value="">-- Todas --</option>
+          <option value="pre_cadastro" <?= ($selectedStatus ?? '') === 'pre_cadastro' ? 'selected' : '' ?>>Pré-cadastro<?= (int)($pendentesCount ?? 0) > 0 ? ' (' . (int)$pendentesCount . ')' : '' ?></option>
+          <option value="publicado" <?= ($selectedStatus ?? '') === 'publicado' ? 'selected' : '' ?>>Publicado</option>
+        </select>
+      </div>
+      <?php endif; ?>
       <div class="w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
         <label class="mb-1 block text-xs font-medium text-slate-600">Nome</label>
         <input type="text" name="nome" value="<?= htmlspecialchars($searchNome) ?>" maxlength="255" class="h-9 w-full rounded-md border border-slate-300 px-3 text-sm" />
@@ -212,6 +222,10 @@ $hasActiveFilters = ($selectedEmpresa > 0) || ($selectedDepartamento > 0) || ($s
             <tr class="border-b border-slate-100 transition-colors hover:bg-slate-50">
               <td class="px-3 py-3 align-top">
                 <div class="line-clamp-2 text-sm font-semibold leading-5 text-slate-900" title="<?= htmlspecialchars($manual['nome']) ?>"><?= htmlspecialchars($manual['nome']) ?></div>
+                <?php $isPre = (($manual['status'] ?? 'publicado') === 'pre_cadastro'); ?>
+                <?php if ($isPre): ?>
+                  <span class="mt-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800" data-status="pre_cadastro">Pré-cadastro · aguardando arquivo</span>
+                <?php endif; ?>
               </td>
               <td class="px-3 py-3 align-top">
                 <div class="line-clamp-2 max-w-md text-sm leading-5 text-slate-600"><?= htmlspecialchars((string)($manual['descricao'] ?? '—')) ?></div>
@@ -228,9 +242,11 @@ $hasActiveFilters = ($selectedEmpresa > 0) || ($selectedDepartamento > 0) || ($s
               </td>
               <td class="px-3 py-3 align-top">
                 <div class="flex items-center justify-end gap-1">
+                  <?php if (!$isPre): ?>
                   <a class="icon-action inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-md text-brand-red" href="<?= $basePath ?>/biblioteca/download/<?= (int)$manual['id'] ?>" title="Baixar documento" aria-label="Baixar documento">
                     <span data-feather="download" class="h-4 w-4"></span>
                   </a>
+                  <?php endif; ?>
                   <?php if ($canManageManuais): ?>
                     <a class="icon-action inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-md text-brand-pink" href="index.php?route=manuais/edit&id=<?= (int)$manual['id'] ?>" title="Editar documento" aria-label="Editar documento">
                       <span data-feather="edit-2" class="h-4 w-4"></span>

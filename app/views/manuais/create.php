@@ -43,12 +43,18 @@
         <div class="text-xs text-gray-500 mt-1">Máximo de 500 caracteres.</div>
       </div>
       <div class="md:col-span-12">
+        <label class="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" name="pre_cadastro" id="manualPreCadastro" value="1" />
+          Registrar como pré-cadastro (sem arquivo; o manual só fica visível ao cliente depois de anexar o arquivo e publicar)
+        </label>
+      </div>
+      <div class="md:col-span-12">
         <label class="block text-sm">Arquivo</label>
         <input type="file"
                name="arquivo"
                id="manualArquivo"
                accept=".pdf,.doc,.docx,.txt,.rtf,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.bmp,.svg,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/rtf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/jpeg,image/png,image/gif,image/bmp,image/svg+xml"
-               required />
+               />
         <div class="text-xs text-gray-500 mt-1">
           Tipos permitidos: PDF, DOC, DOCX, TXT, RTF, XLS, XLSX, PPT, PPTX, JPG, JPEG, PNG, GIF, BMP, SVG. Tamanho máximo: 50MB.
         </div>
@@ -279,11 +285,12 @@
         e.preventDefault();
         setError('');
         const file = arquivo && arquivo.files && arquivo.files[0];
-        if (!file) {
-          setError('Selecione um arquivo para envio.');
+        const preCadastro = document.getElementById('manualPreCadastro');
+        if (!file && !(preCadastro && preCadastro.checked)) {
+          setError('Selecione um arquivo para envio ou marque o pré-cadastro.');
           return;
         }
-        if (file.size > (50 * 1024 * 1024)) {
+        if (file && file.size > (50 * 1024 * 1024)) {
           setError('Arquivo excede o limite de 50MB.');
           return;
         }

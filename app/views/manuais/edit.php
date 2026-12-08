@@ -45,7 +45,11 @@
         <div class="text-xs text-gray-500 mt-1">Máximo de 500 caracteres.</div>
       </div>
       <div class="md:col-span-12">
-        <label class="block text-sm">Substituir arquivo (opcional)</label>
+        <?php $isPre = (($item['status'] ?? 'publicado') === 'pre_cadastro'); ?>
+        <?php if ($isPre): ?>
+          <div class="mb-2 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">Pré-cadastro: ainda não publicado. Anexe o arquivo e marque “Publicar” para liberar o manual.</div>
+        <?php endif; ?>
+        <label class="block text-sm"><?= $isPre ? 'Arquivo' : 'Substituir arquivo (opcional)' ?></label>
         <input type="file"
                name="arquivo"
                id="manualArquivo"
@@ -54,6 +58,13 @@
           Tipos permitidos: PDF, DOC, DOCX, TXT, RTF, XLS, XLSX, PPT, PPTX, JPG, JPEG, PNG, GIF, BMP, SVG. Tamanho máximo: 50MB.
         </div>
       </div>
+      <?php if ($isPre): ?>
+      <div class="md:col-span-12">
+        <label class="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" name="publicar" value="1" /> Publicar ao salvar (exige arquivo anexado)
+        </label>
+      </div>
+      <?php endif; ?>
       <div class="md:col-span-12 hidden" id="manualFiliaisWrap">
         <label class="block text-sm">Vincular às filiais</label>
         <div class="text-xs text-gray-500 mt-1">Selecione as unidades filiais que terão acesso ao manual da matriz.</div>

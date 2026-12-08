@@ -77,9 +77,75 @@ class ManualModel extends BaseModel
                 CONSTRAINT fk_manuais_empresa FOREIGN KEY (empresa_id) REFERENCES clientes(id) ON DELETE CASCADE,
                 CONSTRAINT fk_manuais_departamento FOREIGN KEY (departamento_id) REFERENCES departamentos(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            // Pre-cadastro (migration 20260908150519): auto-reparo idempotente para ambientes
+            // sem a migration. Nao recria nada que ja exista.
+            if (!\App\Database\Database::columnExists('manuais', 'status')) {
+                $this->db->exec("ALTER TABLE manuais ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'publicado'");
+            }
+            if (!\App\Database\Database::columnExists('manuais', 'publicado_em')) {
+                $this->db->exec("ALTER TABLE manuais ADD COLUMN publicado_em DATETIME NULL");
+            }
+            try { $this->db->exec("ALTER TABLE manuais MODIFY COLUMN arquivo VARCHAR(255) NULL"); } catch (\PDOException $e) {}
+            try { $this->db->exec("ALTER TABLE manuais MODIFY COLUMN tipo_arquivo VARCHAR(10) NULL"); } catch (\PDOException $e) {}
         } catch (\PDOException $e) {
         }
         self::$tableEnsured = true;
+    }
+
+    public const STATUS_PRE_CADASTRO = 'pre_cadastro';
+    public const STATUS_PUBLICADO = 'publicado';
+
+    /** Normaliza um filtro de status; qualquer valor desconhecido vira null (sem filtro). */
+    public static function normalizeStatus($value): ?string
+    {
+        $value = is_string($value) ? trim($value) : '';
+        return in_array($value, [self::STATUS_PRE_CADASTRO, self::STATUS_PUBLICADO], true) ? $value : null;
+    }
+
+    /**
+     * Usuarios sem permissao de gestao so enxergam manuais publicados; quem gerencia pode
+     * filtrar por situacao (null = todos).
+     */
+    private function effectiveStatusFilter(array $filters): ?string
+    {
+        if (!self::canManage()) {
+            return self::STATUS_PUBLICADO;
+        }
+        return self::normalizeStatus($filters['status'] ?? null);
+    }
+
+    /** Quantidade de manuais em pre-cadastro (pendentes de arquivo/publicacao) no escopo do usuario. */
+    public function countPendentes(?int $empresaId = null): int
+    {
+        $this->ensureTable();
+        $params = [];
+        $scope = $this->tenantInCondition('m.empresa_id', $params, 'mcp');
+        $sql = "SELECT COUNT(*) FROM manuais m WHERE $scope AND m.status = 'pre_cadastro'";
+        if ($empresaId !== null && $empresaId > 0) {
+            $sql .= ' AND m.empresa_id = :empresa_id';
+            $params['empresa_id'] = $empresaId;
+        }
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
+    }
+
+    /**
+     * Publica definitivamente um manual em pre-cadastro. Exige arquivo anexado. Idempotente:
+     * retorna false se o manual nao existe/esta fora do escopo, ja esta publicado ou nao tem arquivo.
+     */
+    public function publish(int $id): bool
+    {
+        $this->ensureTable();
+        if ($this->find($id) === null) {
+            return false;
+        }
+        $params = ['id' => $id];
+        $scope = $this->tenantInCondition('empresa_id', $params, 'mpb');
+        $stmt = $this->db->prepare("UPDATE manuais SET status = 'publicado', publicado_em = NOW()
+            WHERE id = :id AND status = 'pre_cadastro' AND arquivo IS NOT NULL AND arquivo <> '' AND $scope");
+        $stmt->execute($params);
+        return $stmt->rowCount() > 0;
     }
 
     private function ensureLinkTable(): void
@@ -122,6 +188,7 @@ class ManualModel extends BaseModel
         $params = [];
         $scope = $this->tenantInCondition('m.empresa_id', $params, 'ml');
         $sql = "SELECT m.id, m.empresa_id, m.departamento_id, m.nome, m.descricao, m.arquivo, m.tipo_arquivo, m.tamanho, m.usuario_id, m.created_at,
+                       m.status, m.publicado_em,
                        c.nome_empresa AS empresa_nome, d.nome AS departamento_nome, u.nome AS usuario_nome
                 FROM manuais m
                 JOIN clientes c ON c.id = m.empresa_id
@@ -129,6 +196,11 @@ class ManualModel extends BaseModel
                 LEFT JOIN usuarios u ON u.id = m.usuario_id
                 WHERE $scope";
 
+        $statusFilter = $this->effectiveStatusFilter($filters);
+        if ($statusFilter !== null) {
+            $sql .= ' AND m.status = :status_filter';
+            $params['status_filter'] = $statusFilter;
+        }
         if (!empty($filters['empresa_id'])) {
             $sql .= ' AND m.empresa_id = :empresa_id';
             $params['empresa_id'] = (int)$filters['empresa_id'];
@@ -166,6 +238,7 @@ class ManualModel extends BaseModel
             'matriz_id2' => $matrizId,
         ];
         $sql = "SELECT m.id, m.empresa_id, m.departamento_id, m.nome, m.descricao, m.arquivo, m.tipo_arquivo, m.tamanho, m.usuario_id, m.created_at,
+                       m.status, m.publicado_em,
                        c.nome_empresa AS empresa_nome, d.nome AS departamento_nome, u.nome AS usuario_nome,
                        CASE WHEN m.empresa_id = :matriz_id THEN 1 ELSE 0 END AS is_linked_from_matriz
                 FROM manuais m
@@ -176,6 +249,14 @@ class ManualModel extends BaseModel
                     SELECT 1 FROM manual_filial_links l WHERE l.manual_id = m.id AND l.filial_id = :empresa_id2
                 )))";
 
+        // Manuais da matriz compartilhados com a filial so chegam a ela depois de publicados.
+        $statusFilter = $this->effectiveStatusFilter($filters);
+        $sql .= " AND (m.empresa_id = :empresa_id3 OR m.status = 'publicado')";
+        $params['empresa_id3'] = $empresaId;
+        if ($statusFilter !== null) {
+            $sql .= ' AND m.status = :status_filter';
+            $params['status_filter'] = $statusFilter;
+        }
         if (!empty($filters['departamento_id'])) {
             $sql .= ' AND m.departamento_id = :departamento_id';
             $params['departamento_id'] = (int)$filters['departamento_id'];
@@ -200,6 +281,7 @@ class ManualModel extends BaseModel
         $params = ['id' => $id];
         $scope = $this->tenantInCondition('m.empresa_id', $params, 'mf');
         $stmt = $this->db->prepare("SELECT m.id, m.empresa_id, m.departamento_id, m.nome, m.descricao, m.arquivo, m.tipo_arquivo, m.tamanho, m.usuario_id, m.created_at,
+                                           m.status, m.publicado_em,
                                            c.nome_empresa AS empresa_nome, d.nome AS departamento_nome
                                     FROM manuais m
                                     JOIN clientes c ON c.id = m.empresa_id
@@ -233,8 +315,9 @@ class ManualModel extends BaseModel
             'departamento_id' => (int)($data['departamento_id'] ?? 0),
             'nome' => trim((string)($data['nome'] ?? '')),
             'descricao' => array_key_exists('descricao', $data) ? ($data['descricao'] !== null ? trim((string)$data['descricao']) : null) : null,
-            'arquivo' => (string)($data['arquivo'] ?? ''),
-            'tipo_arquivo' => (string)($data['tipo_arquivo'] ?? ''),
+            // Pre-cadastro: sem arquivo, grava NULL (nunca string vazia).
+            'arquivo' => (string)($data['arquivo'] ?? '') !== '' ? (string)$data['arquivo'] : null,
+            'tipo_arquivo' => (string)($data['tipo_arquivo'] ?? '') !== '' ? (string)$data['tipo_arquivo'] : null,
             'tamanho' => (int)($data['tamanho'] ?? 0),
         ];
         if ($params['empresa_id'] <= 0 || !$this->canAccessClienteId($params['empresa_id'])) {
@@ -304,6 +387,7 @@ class ManualModel extends BaseModel
     {
         $this->ensureTable();
         $stmt = $this->db->prepare("SELECT m.id, m.empresa_id, m.departamento_id, m.nome, m.descricao, m.arquivo, m.tipo_arquivo, m.tamanho, m.usuario_id, m.created_at,
+                                           m.status, m.publicado_em,
                                            c.nome_empresa AS empresa_nome, d.nome AS departamento_nome
                                     FROM manuais m
                                     JOIN clientes c ON c.id = m.empresa_id
@@ -414,16 +498,21 @@ class ManualModel extends BaseModel
         if (!$this->departamentoBelongsToCatalogCliente($departamentoId, $empresaId)) {
             return 0;
         }
-        $stmt = $this->db->prepare('INSERT INTO manuais (empresa_id, departamento_id, nome, descricao, arquivo, tipo_arquivo, tamanho, usuario_id) VALUES (:empresa_id, :departamento_id, :nome, :descricao, :arquivo, :tipo_arquivo, :tamanho, :usuario_id)');
+        // Pre-cadastro: status 'pre_cadastro' ou arquivo ausente => sem arquivo e sem data de publicacao.
+        $arquivo = isset($data['arquivo']) ? (string)$data['arquivo'] : '';
+        $preCadastro = (($data['status'] ?? null) === self::STATUS_PRE_CADASTRO) || $arquivo === '';
+        $stmt = $this->db->prepare('INSERT INTO manuais (empresa_id, departamento_id, nome, descricao, arquivo, tipo_arquivo, tamanho, usuario_id, status, publicado_em) VALUES (:empresa_id, :departamento_id, :nome, :descricao, :arquivo, :tipo_arquivo, :tamanho, :usuario_id, :status, :publicado_em)');
         $stmt->execute([
             'empresa_id' => $empresaId,
             'departamento_id' => $departamentoId,
             'nome' => trim((string)$data['nome']),
-            'descricao' => $data['descricao'] !== null ? trim((string)$data['descricao']) : null,
-            'arquivo' => (string)$data['arquivo'],
-            'tipo_arquivo' => (string)$data['tipo_arquivo'],
-            'tamanho' => (int)$data['tamanho'],
+            'descricao' => ($data['descricao'] ?? null) !== null ? trim((string)$data['descricao']) : null,
+            'arquivo' => $preCadastro ? null : $arquivo,
+            'tipo_arquivo' => $preCadastro ? null : (string)($data['tipo_arquivo'] ?? ''),
+            'tamanho' => $preCadastro ? 0 : (int)($data['tamanho'] ?? 0),
             'usuario_id' => isset($data['usuario_id']) ? (int)$data['usuario_id'] : null,
+            'status' => $preCadastro ? self::STATUS_PRE_CADASTRO : self::STATUS_PUBLICADO,
+            'publicado_em' => $preCadastro ? null : date('Y-m-d H:i:s'),
         ]);
         return (int)$this->db->lastInsertId();
     }
@@ -575,7 +664,8 @@ class ManualModel extends BaseModel
 
     private function portalFilterClause(array $filters, array &$params, string $prefix): string
     {
-        $sql = '';
+        // Portal publico: nunca expoe manuais em pre-cadastro (sem arquivo/nao publicados).
+        $sql = " AND m.status = 'publicado'";
         if (!empty($filters['departamento_id'])) {
             $params[$prefix . '_dep'] = (int)$filters['departamento_id'];
             $sql .= ' AND m.departamento_id = :' . $prefix . '_dep';
