@@ -158,13 +158,19 @@ try {
             failFast("Cenário 8: Cliente Admin não deveria ver \"$forbidden\" no menu (RBAC bloqueado)");
         }
     }
-    if (strpos($htmlAdmin, 'route=colaboradores/index') === false) {
-        failFast('Cenário 9: Cliente Admin deveria continuar vendo "Colaboradores" (permitido)');
+    // Item 13 (LISTA DE CORREÇÕES): "Colaboradores" saiu do submenu Cadastros. Para o Cliente
+    // Admin, que só tinha esse item, o grupo "Cadastros" deixa de aparecer; a rota segue permitida
+    // e acessível pela subnavegação de Pessoas e pelo Perfil do Cliente.
+    if (strpos($htmlAdmin, 'route=colaboradores/index') !== false && strpos($htmlAdmin, 'data-submenu-trigger="cadastros"') !== false) {
+        failFast('Cenário 9: "Colaboradores" não deveria mais aparecer no submenu Cadastros');
     }
-    if (strpos($htmlAdmin, 'data-submenu-trigger="cadastros"') === false) {
-        failFast('Cenário 9: grupo "Cadastros" deveria aparecer para Cliente Admin (tem ao menos Colaboradores)');
+    if (strpos($htmlAdmin, 'data-submenu-trigger="cadastros"') !== false) {
+        failFast('Cenário 9: grupo "Cadastros" não deveria aparecer para Cliente Admin (sem itens permitidos)');
     }
-    ok('Cenário 8/9: Cliente Admin não vê itens sem permissão (Usuários/Consultores/Pilares/Departamentos/Setores/Funções/Clientes) e continua vendo os permitidos (Colaboradores)');
+    if (!\App\Core\AccessControl::canAccessRoute('colaboradores/index', 'GET', $clienteAdmin)) {
+        failFast('Cenário 9: a rota colaboradores/index deveria continuar permitida ao Cliente Admin');
+    }
+    ok('Cenário 8/9: Cliente Admin não vê itens sem permissão nem "Colaboradores" no menu Cadastros; a rota segue permitida');
 
     // ===================== CENÁRIO 10: Instituto mantém o menu completo =====================
     $htmlInstituto = renderMenu($institutoOzuna, 'dashboard/index');
@@ -173,14 +179,18 @@ try {
         'route=manuais/index', 'route=auditorias/index', 'route=reunioes/index', 'route=coaching/index', 'route=processos/index',
         'route=indicadores/index', 'route=treinamentos/index', 'route=planoacao/index', 'route=tarefas/index', 'route=agenda/index',
         'route=clientes/index', 'route=usuarios/index', 'route=consultores/index', 'route=pilares/index',
-        'route=departamentos/index', 'route=setores/index', 'route=funcoes/index', 'route=colaboradores/index',
+        'route=departamentos/index', 'route=setores/index', 'route=funcoes/index',
         'route=about/index',
     ] as $needle) {
         if (strpos($htmlInstituto, $needle) === false) {
             failFast("Cenário 10: Instituto deveria ver \"$needle\" no menu completo");
         }
     }
-    ok('Cenário 10: Instituto mantém o menu completo, todos os módulos presentes');
+    // Item 13: Colaboradores não faz mais parte do submenu Cadastros.
+    if (strpos($htmlInstituto, 'route=colaboradores/index') !== false) {
+        failFast('Cenário 10: Instituto não deveria ver "Colaboradores" no menu lateral (item 13)');
+    }
+    ok('Cenário 10: Instituto mantém o menu completo (sem Colaboradores no menu lateral), todos os demais módulos presentes');
 
     // ===================== CENÁRIO 11: mobile (CSS/estrutura, sem browser headless) =====================
     $css = file_get_contents(__DIR__ . '/../../public_html/assets/css/theme.css');
