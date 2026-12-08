@@ -18,7 +18,7 @@
           <div class="flex flex-col items-center">
             <div class="text-[11px] font-medium text-gray-600 mb-1">Editar</div>
             <a class="icon-btn icon-btn--lg icon-btn--muted text-brand-brown"
-               href="index.php?route=clientes/edit&id=<?= (int)$item['id'] ?>"
+               href="index.php?route=clientes/edit&id=<?= $clienteAlvoId ?>"
                title="Editar"
                aria-label="Editar"><span data-feather="edit"></span></a>
           </div>
