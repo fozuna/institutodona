@@ -6,6 +6,7 @@ use App\Core\AuditLogger;
 use App\Core\BaseController;
 use App\Core\DateHelper;
 use App\Core\Security;
+use App\Core\XlsxExport;
 use App\Database\Database;
 use App\Models\ClienteModel;
 use App\Models\DepartamentoModel;
@@ -85,11 +86,80 @@ class TreinamentosController extends BaseController
         $this->render('treinamentos/dashboard', [
             'pageTitle' => 'Dashboard de Treinamentos',
             'dashboard' => $this->model->dashboard($filters),
+            'listasGestao' => $this->model->dashboardListasGestao($filters),
             'filters' => $filters,
             'clientes' => $clientes,
             'setores' => $setores,
             'tipoTreinamentoOptions' => $this->tipoTreinamentoOptions((int)($filters['cliente_id'] ?? 0)),
         ]);
+    }
+
+    /** Item 14 / P3.4: exportacao XLSX de uma das listas de gestao do dashboard (mesmos filtros da tela). */
+    public function dashboardExport(): void
+    {
+        $this->requireLogin();
+        $lista = (string)($_GET['lista'] ?? '');
+        $defs = [
+            'pendentes_futuros' => ['Pendentes em treinamentos futuros', [
+                'colaborador_nome' => 'Colaborador', 'unidade_nome' => 'Unidade', 'setor_nome' => 'Setor',
+                'treinamento_nome' => 'Treinamento', 'proxima_data' => 'Próxima turma',
+            ]],
+            'pendentes_colaborador' => ['Pendentes por colaborador', [
+                'colaborador_nome' => 'Colaborador', 'unidade_nome' => 'Unidade', 'setor_nome' => 'Setor',
+                'total_pendentes' => 'Total de pendências', 'treinamentos' => 'Treinamentos pendentes',
+            ]],
+            'historico_colaborador' => ['Histórico por colaborador', [
+                'colaborador_nome' => 'Colaborador', 'unidade_nome' => 'Unidade', 'setor_nome' => 'Setor',
+                'treinamento_nome' => 'Treinamento', 'data_turma' => 'Data da turma', 'instrutor' => 'Instrutor',
+                'presenca' => 'Presença', 'certificado_emitido' => 'Certificado',
+            ]],
+            'nao_participaram' => ['Não participaram', [
+                'colaborador_nome' => 'Colaborador', 'unidade_nome' => 'Unidade', 'setor_nome' => 'Setor', 'treinamento_nome' => 'Treinamento',
+            ]],
+        ];
+        if (!isset($defs[$lista])) {
+            http_response_code(404);
+            echo 'Lista não encontrada.';
+            return;
+        }
+        $filters = $this->dashboardFilters();
+        $dados = $this->model->dashboardListasGestao($filters)[$lista] ?? [];
+        [$titulo, $colunas] = $defs[$lista];
+        $linhas = [];
+        foreach ($dados as $r) {
+            $linha = [];
+            foreach ($colunas as $key => $_label) {
+                $v = $r[$key] ?? '';
+                if (in_array($key, ['presenca', 'certificado_emitido'], true)) {
+                    $v = (int)$v === 1 ? 'Sim' : 'Não';
+                } elseif (in_array($key, ['proxima_data', 'data_turma'], true) && $v !== '' && $v !== null) {
+                    $v = DateHelper::formatDateTime((string)$v);
+                }
+                $linha[$key] = (string)$v;
+            }
+            $linhas[] = $linha;
+        }
+        AuditLogger::log('treinamentos_dashboard_export', 'treinamentos', null, [
+            'lista' => $lista,
+            'total' => count($linhas),
+            'cliente_id' => (int)($filters['cliente_id'] ?? 0),
+            'usuario_id' => (int)($_SESSION['user']['id'] ?? 0),
+        ]);
+        $filename = 'treinamentos_' . $lista . '_' . date('Ymd_His') . '.xlsx';
+        $path = XlsxExport::exportRows($linhas, $colunas, $filename, [
+            'report_title' => $titulo,
+            'header_title' => $titulo,
+            'header_subtitle' => 'Dashboard de Treinamentos',
+            'sheet_name' => mb_substr($titulo, 0, 31),
+        ]);
+        while (PHP_SAPI !== 'cli' && ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
+        @unlink($path);
     }
 
     public function create(): void

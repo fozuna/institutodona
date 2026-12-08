@@ -785,6 +785,82 @@ class TreinamentoModel extends BaseModel
         return $alerts;
     }
 
+    /**
+     * Item 14 / P3.4: listas de gestao do dashboard, todas com os mesmos filtros e o mesmo escopo
+     * do dashboard() (mesma base dashboardListByStatus => totais conferem com os cards existentes).
+     *  - pendentes_futuros: pendentes cujo treinamento tem turma agendada a partir de agora
+     *  - pendentes_colaborador: pendencias agrupadas por colaborador
+     *  - historico_colaborador: participacoes registradas (turma, presenca, certificado)
+     *  - nao_participaram: turmas encerradas sem presenca (lista ja existente)
+     *
+     * @return array{pendentes_futuros:array,pendentes_colaborador:array,historico_colaborador:array,nao_participaram:array}
+     */
+    public function dashboardListasGestao(array $filters = []): array
+    {
+        $this->ensureSchema();
+        $this->refreshStatuses();
+        $pendentes = $this->dashboardListByStatus($filters, 'pendente');
+
+        $futuros = array_values(array_filter($pendentes, static fn(array $r): bool => !empty($r['proxima_data'])));
+        usort($futuros, static fn(array $a, array $b): int => [(string)$a['proxima_data'], (string)$a['colaborador_nome']] <=> [(string)$b['proxima_data'], (string)$b['colaborador_nome']]);
+
+        $porColab = [];
+        foreach ($pendentes as $r) {
+            $id = (int)$r['colaborador_id'];
+            if (!isset($porColab[$id])) {
+                $porColab[$id] = [
+                    'colaborador_id' => $id,
+                    'colaborador_nome' => (string)$r['colaborador_nome'],
+                    'unidade_nome' => (string)$r['unidade_nome'],
+                    'setor_nome' => (string)($r['setor_nome'] ?? ''),
+                    'total_pendentes' => 0,
+                    'treinamentos' => [],
+                ];
+            }
+            $porColab[$id]['total_pendentes']++;
+            $porColab[$id]['treinamentos'][] = (string)$r['treinamento_nome'];
+        }
+        $porColab = array_values($porColab);
+        usort($porColab, static fn(array $a, array $b): int => [-$a['total_pendentes'], mb_strtolower($a['colaborador_nome'])] <=> [-$b['total_pendentes'], mb_strtolower($b['colaborador_nome'])]);
+        foreach ($porColab as &$linha) {
+            $linha['treinamentos'] = implode('; ', $linha['treinamentos']);
+        }
+        unset($linha);
+
+        return [
+            'pendentes_futuros' => $futuros,
+            'pendentes_colaborador' => $porColab,
+            'historico_colaborador' => $this->historicoPorColaborador($filters),
+            'nao_participaram' => $this->dashboardListByStatus($filters, 'pendente', 'interrompido'),
+        ];
+    }
+
+    private function historicoPorColaborador(array $filters): array
+    {
+        $params = [];
+        $sql = "SELECT tp.colaborador_id, col.nome AS colaborador_nome, c.nome_empresa AS unidade_nome, s.nome AS setor_nome,
+                       t.id AS treinamento_id, t.nome AS treinamento_nome, ta.data AS data_turma, ta.instrutor,
+                       tp.presenca, tp.certificado_emitido
+                FROM treinamento_participantes tp
+                JOIN treinamentos_agenda ta ON ta.id = tp.agenda_id
+                JOIN treinamentos t ON t.id = ta.treinamento_id
+                JOIN colaboradores col ON col.id = tp.colaborador_id
+                LEFT JOIN funcoes f ON f.id = col.funcao_id
+                LEFT JOIN setores s ON s.id = f.setor_id
+                JOIN clientes c ON c.id = col.cliente_id
+                JOIN departamentos d ON d.id = t.departamento_id
+                WHERE 1=1";
+        $sql .= $this->applyDashboardFilters($filters, $params, true);
+        $scope = $this->tenantDepartamentoVisibilityCondition('d', $params, 'trhist');
+        if ($scope !== '1=1') {
+            $sql .= " AND {$scope}";
+        }
+        $sql .= ' ORDER BY col.nome, ta.data DESC, tp.id DESC';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll() ?: [];
+    }
+
     public function dashboard(array $filters = []): array
     {
         $this->ensureSchema();
@@ -1199,7 +1275,10 @@ class TreinamentoModel extends BaseModel
                     tc.*,
                     t.nome AS treinamento_nome,
                     col.nome AS colaborador_nome,
-                    c.nome_empresa AS unidade_nome
+                    c.nome_empresa AS unidade_nome,
+                    s.nome AS setor_nome,
+                    (SELECT MIN(ta_next.data) FROM treinamentos_agenda ta_next
+                      WHERE ta_next.treinamento_id = t.id AND ta_next.data >= NOW()) AS proxima_data
                 FROM treinamento_colaboradores tc
                 JOIN treinamentos t ON t.id = tc.treinamento_id
                 JOIN colaboradores col ON col.id = tc.colaborador_id

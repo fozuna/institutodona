@@ -5,6 +5,17 @@ $alertasSetor = array_values((array)($dashboard['alertas_setor'] ?? []));
 $pendentes = array_values((array)($dashboard['pendentes'] ?? []));
 $concluidos = array_values((array)($dashboard['concluidos'] ?? []));
 $naoParticiparam = array_values((array)($dashboard['nao_participaram'] ?? []));
+$listasGestao = (array)($listasGestao ?? []);
+$exportQs = static function (string $lista) use ($filters): string {
+    $q = ['route' => 'treinamentos/dashboard_export', 'lista' => $lista];
+    foreach (['cliente_id', 'periodo_inicio', 'periodo_fim', 'setor_id', 'tipo_treinamento', 'instrutor'] as $k) {
+        if (!empty($filters[$k])) {
+            $q[$k] = $filters[$k];
+        }
+    }
+    return 'index.php?' . http_build_query($q);
+};
+$fmtDt = static fn($v): string => !empty($v) ? \App\Core\DateHelper::formatDateTime((string)$v) : '—';
 ?>
 <div class="p-6 space-y-6" data-release="training-dashboard-manual-sync-20260703">
   <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -301,6 +312,56 @@ $naoParticiparam = array_values((array)($dashboard['nao_participaram'] ?? []));
         </table>
       </div>
     </div>
+  </div>
+
+  <div class="space-y-6" id="listasGestaoTreinamentos">
+    <?php
+    $blocos = [
+      ['pendentes_futuros', 'Pendentes em treinamentos futuros', 'colaborador(es) pendentes com turma agendada', ['Colaborador', 'Unidade', 'Treinamento', 'Próxima turma']],
+      ['pendentes_colaborador', 'Pendentes por colaborador', 'colaborador(es) com pendências', ['Colaborador', 'Unidade', 'Pendências', 'Treinamentos']],
+      ['historico_colaborador', 'Histórico por colaborador', 'participação(ões) registrada(s)', ['Colaborador', 'Treinamento', 'Data da turma', 'Presença', 'Certificado']],
+    ];
+    foreach ($blocos as [$chave, $titulo, $rotulo, $colunas]):
+      $linhas = array_values((array)($listasGestao[$chave] ?? []));
+    ?>
+      <div class="bg-white shadow rounded p-5" data-lista="<?= htmlspecialchars($chave) ?>">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+          <div>
+            <h2 class="font-semibold"><?= htmlspecialchars($titulo) ?></h2>
+            <p class="text-xs text-gray-500"><?= count($linhas) ?> <?= htmlspecialchars($rotulo) ?> no filtro atual</p>
+          </div>
+          <a class="px-3 py-1 rounded bg-gray-100 text-brand-brown text-sm" href="<?= htmlspecialchars($exportQs($chave)) ?>">Exportar XLSX</a>
+        </div>
+        <div class="overflow-auto border rounded" style="max-height: 24rem;">
+          <table class="min-w-full text-sm">
+            <thead class="sticky top-0 bg-white border-b text-left"><tr>
+              <?php foreach ($colunas as $c): ?><th class="p-2"><?= htmlspecialchars($c) ?></th><?php endforeach; ?>
+            </tr></thead>
+            <tbody>
+              <?php foreach ($linhas as $r): ?>
+                <tr class="border-b">
+                  <?php if ($chave === 'pendentes_futuros'): ?>
+                    <td class="p-2"><?= htmlspecialchars((string)$r['colaborador_nome']) ?></td><td class="p-2"><?= htmlspecialchars((string)$r['unidade_nome']) ?></td>
+                    <td class="p-2"><?= htmlspecialchars((string)$r['treinamento_nome']) ?></td><td class="p-2"><?= htmlspecialchars($fmtDt($r['proxima_data'])) ?></td>
+                  <?php elseif ($chave === 'pendentes_colaborador'): ?>
+                    <td class="p-2"><?= htmlspecialchars((string)$r['colaborador_nome']) ?></td><td class="p-2"><?= htmlspecialchars((string)$r['unidade_nome']) ?></td>
+                    <td class="p-2"><?= (int)$r['total_pendentes'] ?></td><td class="p-2"><?= htmlspecialchars((string)$r['treinamentos']) ?></td>
+                  <?php else: ?>
+                    <td class="p-2"><?= htmlspecialchars((string)$r['colaborador_nome']) ?></td><td class="p-2"><?= htmlspecialchars((string)$r['treinamento_nome']) ?></td>
+                    <td class="p-2"><?= htmlspecialchars($fmtDt($r['data_turma'])) ?></td><td class="p-2"><?= (int)$r['presenca'] === 1 ? 'Sim' : 'Não' ?></td>
+                    <td class="p-2"><?= (int)$r['certificado_emitido'] === 1 ? 'Sim' : 'Não' ?></td>
+                  <?php endif; ?>
+                </tr>
+              <?php endforeach; ?>
+              <?php if (empty($linhas)): ?>
+                <tr><td colspan="<?= count($colunas) ?>" class="p-4 text-center text-gray-500">Nenhum registro no filtro atual.</td></tr>
+              <?php endif; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <?php endforeach; ?>
+    <div class="text-right"><a class="px-3 py-1 rounded bg-gray-100 text-brand-brown text-sm" href="<?= htmlspecialchars($exportQs('nao_participaram')) ?>">Exportar "Não Participaram" (XLSX)</a></div>
   </div>
 </div>
 <script>

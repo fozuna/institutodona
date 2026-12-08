@@ -565,6 +565,9 @@ switch ($route) {
     case 'treinamentos/dashboard':
         (new TreinamentosController())->dashboard();
         break;
+    case 'treinamentos/dashboard_export':
+        (new TreinamentosController())->dashboardExport();
+        break;
     case 'treinamentos/create':
         (new TreinamentosController())->create();
         break;
