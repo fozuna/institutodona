@@ -92,6 +92,24 @@ $hasActiveFilters = ($selectedEmpresa > 0) || ($selectedDepartamento > 0) || ($s
           <?php endforeach; ?>
         </div>
       <?php endif; ?>
+      <?php if (!empty($portalLinksInativos)): ?>
+        <?php
+          $toggleParams = array_filter([
+              'route' => 'manuais/index',
+              'empresa_id' => (int)$selectedEmpresa,
+              'departamento_id' => (int)$selectedDepartamento ?: null,
+              'nome' => $searchNome !== '' ? $searchNome : null,
+              'links_inativos' => !empty($mostrarLinksInativos) ? null : '1',
+          ], static fn($v) => $v !== null && $v !== '');
+        ?>
+        <div class="mt-3 border-t border-slate-100 pt-2 text-xs">
+          <a class="text-slate-600 underline hover:text-slate-900" data-toggle-links-inativos href="index.php?<?= htmlspecialchars(http_build_query($toggleParams)) ?>">
+            <?= !empty($mostrarLinksInativos)
+                ? 'Ocultar links revogados/expirados'
+                : 'Mostrar links revogados/expirados (' . (int)$portalLinksInativos . ')' ?>
+          </a>
+        </div>
+      <?php endif; ?>
     </div>
   <?php endif; ?>
 

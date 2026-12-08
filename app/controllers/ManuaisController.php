@@ -57,11 +57,21 @@ class ManuaisController extends BaseController
 
         $canManageManuais = ManualModel::canManage();
         $portalLinks = [];
+        $portalLinksInativos = 0;
+        // Item 10: links revogados/expirados saem da listagem principal (os registros
+        // continuam no banco para seguranca e auditoria); `links_inativos=1` os exibe.
+        $mostrarLinksInativos = (string)($_GET['links_inativos'] ?? '') === '1';
         if ($empresaId > 0 && $canManageManuais) {
             foreach ($this->portalTokens->listByEmpresa($empresaId) as $row) {
                 $expiraEm = $row['expira_em'] ?? null;
                 $expirado = !empty($expiraEm) && strtotime((string)$expiraEm) < time();
                 $ativo = (int)($row['ativo'] ?? 0) === 1 && !$expirado;
+                if (!$ativo) {
+                    $portalLinksInativos++;
+                    if (!$mostrarLinksInativos) {
+                        continue;
+                    }
+                }
                 $portalLinks[] = [
                     'id' => (int)$row['id'],
                     'link' => $this->buildPortalLinkForToken($row),
@@ -84,6 +94,8 @@ class ManuaisController extends BaseController
             'canManageManuais' => $canManageManuais,
             'canDeleteManuais' => ManualModel::canDelete(),
             'portalLinks' => $portalLinks,
+            'portalLinksInativos' => $portalLinksInativos,
+            'mostrarLinksInativos' => $mostrarLinksInativos,
         ]);
     }
 
