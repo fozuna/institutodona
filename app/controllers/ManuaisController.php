@@ -552,7 +552,7 @@ class ManuaisController extends BaseController
     public function download(): void
     {
         $id = (int)($_GET['id'] ?? 0);
-        $manual = isset($_SESSION['user']) ? $this->manuais->find($id) : $this->manuais->findAny($id);
+        $manual = isset($_SESSION['user']) ? $this->manuais->findForUser($id) : $this->manuais->findAny($id);
         if (!$manual) {
             http_response_code(404);
             echo 'Manual não encontrado.';

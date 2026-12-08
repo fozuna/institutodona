@@ -274,6 +274,32 @@ class ManualModel extends BaseModel
         return $stmt->rowCount() > 0;
     }
 
+    /**
+     * Manual visivel ao usuario logado: o proprio (escopo de tenant) OU um manual
+     * da matriz compartilhado seletivamente com uma filial do usuario
+     * (manual_filial_links). Nunca amplia o acesso alem dos vinculos explicitos.
+     */
+    public function findForUser(int $id): ?array
+    {
+        $own = $this->find($id);
+        if ($own !== null) {
+            return $own;
+        }
+        if (!\App\Core\Auth::isLoggedIn()) {
+            return null;
+        }
+        $any = $this->findAny($id);
+        if ($any === null) {
+            return null;
+        }
+        foreach (\App\Core\Auth::allowedClientIds() as $clienteId) {
+            if ($this->isLinkedToFilial((int)$id, (int)$clienteId)) {
+                return $any;
+            }
+        }
+        return null;
+    }
+
     public function findAny(int $id): ?array
     {
         $this->ensureTable();
