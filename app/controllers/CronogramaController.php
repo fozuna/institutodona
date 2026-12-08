@@ -1436,11 +1436,12 @@ class CronogramaController extends BaseController
 
     private function buildGridOrder(): array
     {
-        $allowed = ['topico', 'unidade', 'atividade', 'responsavel', 'status'];
+        // 'sequencia' = ordem padrao do cadastro (topico, numeracao da etapa, id da serie).
+        $allowed = ['sequencia', 'topico', 'unidade', 'atividade', 'responsavel', 'status'];
         $column = strtolower((string)($_GET['grid_sort'] ?? ''));
         $direction = strtolower((string)($_GET['grid_dir'] ?? ''));
         if (!in_array($column, $allowed, true)) {
-            return ['column' => 'topico', 'direction' => 'asc'];
+            return ['column' => 'sequencia', 'direction' => 'asc'];
         }
         return [
             'column' => $column,
@@ -1507,12 +1508,15 @@ class CronogramaController extends BaseController
 
     private function sortGridRows(array $grid, array $order): array
     {
-        $column = $order['column'] ?? 'topico';
-        $allowed = ['topico', 'unidade', 'atividade', 'responsavel', 'status'];
+        $column = $order['column'] ?? 'sequencia';
+        $allowed = ['sequencia', 'topico', 'unidade', 'atividade', 'responsavel', 'status'];
         if (!in_array($column, $allowed, true)) {
-            $column = 'topico';
+            $column = 'sequencia';
         }
         $direction = ($order['direction'] ?? 'asc') === 'desc' ? -1 : 1;
+        if ($column === 'sequencia') {
+            return CronogramaOrdering::sortSeriesBySequence($grid, $direction);
+        }
         usort($grid, static function (array $a, array $b) use ($column, $direction): int {
             $result = CronogramaOrdering::compareText($a[$column] ?? '', $b[$column] ?? '') * $direction;
             if ($result !== 0) {

@@ -2,7 +2,7 @@
 <?php
   $months = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
   $statusFilter = $statusFilter ?? 'todos';
-  $gridOrder = $gridOrder ?? ['column' => 'topico', 'direction' => 'asc'];
+  $gridOrder = $gridOrder ?? ['column' => 'sequencia', 'direction' => 'asc'];
 ?>
 <style>
   .cronograma-traffic-cell,
@@ -98,7 +98,7 @@
               $gridBase['route'] = 'cronograma/show';
               $gridBase['id'] = (int)$crono['id'];
               $renderGridHeader = static function (string $label, string $column) use ($gridBase, $gridOrder): void {
-                  $active = ($gridOrder['column'] ?? 'topico') === $column;
+                  $active = ($gridOrder['column'] ?? 'sequencia') === $column;
                   $nextDir = $active && (($gridOrder['direction'] ?? 'asc') === 'asc') ? 'desc' : 'asc';
                   $params = array_merge($gridBase, ['grid_sort' => $column, 'grid_dir' => $nextDir]);
                   ?>
@@ -463,7 +463,7 @@
       document.body.appendChild(dl);
     }
     const activeFilter = <?= json_encode($statusFilter, JSON_UNESCAPED_UNICODE) ?>;
-    const gridInitialOrder = <?= json_encode($gridOrder ?? ['column' => 'topico', 'direction' => 'asc'], JSON_UNESCAPED_UNICODE) ?>;
+    const gridInitialOrder = <?= json_encode($gridOrder ?? ['column' => 'sequencia', 'direction' => 'asc'], JSON_UNESCAPED_UNICODE) ?>;
     const cronogramaDeleteCsrf = <?= json_encode(\App\Core\Security::csrfToken(), JSON_UNESCAPED_UNICODE) ?>;
     const applyToggleVisualState = (button, checked, traffic) => {
       button.dataset.checked = checked ? '1' : '0';
@@ -1000,7 +1000,7 @@
     const occError = document.getElementById('occClientError');
     const occDataset = occForm ? occForm.querySelector('input[name="occ_dataset"]') : null;
     const isClientMode = occDataset && occDataset.value === 'client';
-    const collator = typeof Intl !== 'undefined' ? new Intl.Collator('pt-BR', { sensitivity: 'base' }) : null;
+    const collator = typeof Intl !== 'undefined' ? new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true }) : null;
 
     /**
      * Recupera o valor de um atributo data-* de uma linha da tabela.
@@ -1209,7 +1209,8 @@
       bindClientBehavior();
     }
 
-    const gridCollator = typeof Intl !== 'undefined' ? new Intl.Collator('pt-BR', { sensitivity: 'base' }) : null;
+    // numeric:true => "2." antes de "10." (ordem natural das etapas), igual ao servidor.
+    const gridCollator = typeof Intl !== 'undefined' ? new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true }) : null;
     const getGridValue = (row, column) => (row.dataset['grid' + column.charAt(0).toUpperCase() + column.slice(1)] || '').toString();
     const updateGridSortIcons = (activeColumn, activeDir) => {
       if (!gridTable) return;
@@ -1230,6 +1231,8 @@
       if (!gridTable) return;
       const tbody = gridTable.querySelector('tbody');
       if (!tbody) return;
+      // 'sequencia' e a ordem padrao do cadastro, ja entregue pelo servidor: nao reordenar no cliente.
+      if (column === 'sequencia') { updateGridSortIcons(column, direction); return; }
       const rows = Array.from(tbody.querySelectorAll('tr[data-grid-row]'));
       const dir = direction === 'desc' ? -1 : 1;
       rows.sort((a, b) => {
@@ -1242,14 +1245,14 @@
       updateGridSortIcons(column, direction);
     };
     if (gridTable) {
-      applyGridSort(gridInitialOrder.column || 'topico', gridInitialOrder.direction || 'asc');
+      applyGridSort(gridInitialOrder.column || 'sequencia', gridInitialOrder.direction || 'asc');
       gridTable.querySelectorAll('[data-grid-sort]').forEach((link) => {
         link.addEventListener('click', (event) => {
           event.preventDefault();
           const column = link.getAttribute('data-grid-sort');
           if (!column) return;
           const currentColumn = link.closest('table') ? null : null;
-          const activeColumn = gridTable.getAttribute('data-grid-active-column') || (gridInitialOrder.column || 'topico');
+          const activeColumn = gridTable.getAttribute('data-grid-active-column') || (gridInitialOrder.column || 'sequencia');
           const activeDir = gridTable.getAttribute('data-grid-active-dir') || (gridInitialOrder.direction || 'asc');
           const nextDir = activeColumn === column && activeDir === 'asc' ? 'desc' : 'asc';
           gridTable.setAttribute('data-grid-active-column', column);
@@ -1261,7 +1264,7 @@
           window.history.replaceState({}, '', url.toString());
         });
       });
-      gridTable.setAttribute('data-grid-active-column', gridInitialOrder.column || 'topico');
+      gridTable.setAttribute('data-grid-active-column', gridInitialOrder.column || 'sequencia');
       gridTable.setAttribute('data-grid-active-dir', gridInitialOrder.direction || 'asc');
     }
   })();
