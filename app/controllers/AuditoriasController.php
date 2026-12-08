@@ -164,7 +164,57 @@ class AuditoriasController extends BaseController
             'setores' => $this->setoresCached((int)$item['cliente_id']),
             'respostas' => $this->auditorias->respostasByAuditoria((int)$item['id']),
             'errors' => [],
+            'podeAlterarAuditor' => $this->canChangeAuditor() && (string)($item['status'] ?? '') !== 'Realizada',
+            'auditores' => $this->canChangeAuditor() ? $this->auditorias->auditoresElegiveis() : [],
+            'auditorAtualId' => AuditoriaModel::auditorIdOf($item),
         ]);
+    }
+
+    /** Somente a equipe do Instituto (Instituto e Consultor) altera o auditor responsavel. */
+    private function canChangeAuditor(): bool
+    {
+        return Auth::isInstituto() || Auth::isConsultor();
+    }
+
+    /**
+     * Altera o auditor responsavel de uma auditoria nao finalizada (Item 05).
+     * Auditorias finalizadas permanecem inalteradas ate aprovacao de eventual ampliacao da regra.
+     */
+    public function alterarAuditor(): void
+    {
+        $this->requireLogin();
+        $this->requireManagePermission();
+        if (!$this->isPost() || !Security::verifyCsrf($_POST['csrf'] ?? null)) {
+            http_response_code(400);
+            echo 'Requisição inválida.';
+            return;
+        }
+        if (!$this->canChangeAuditor()) {
+            http_response_code(403);
+            echo 'Acesso negado: somente a equipe do Instituto pode alterar o auditor responsável.';
+            return;
+        }
+        $id = (int)($_POST['id'] ?? 0);
+        $novo = (int)($_POST['auditor_id'] ?? 0);
+        $userId = (int)($_SESSION['user']['id'] ?? 0);
+        $result = $this->auditorias->changeAuditor($id, $novo, $userId);
+        $messages = [
+            'not_found' => 'Auditoria não encontrada.',
+            'finalizada' => 'Não é possível alterar o auditor de uma auditoria finalizada.',
+            'auditor_invalido' => 'Selecione um auditor válido da equipe do Instituto.',
+            'sem_alteracao' => 'O auditor selecionado já é o responsável por esta auditoria.',
+            'erro' => 'Não foi possível alterar o auditor. Tente novamente.',
+        ];
+        if (!empty($result['ok'])) {
+            AuditLogger::log('auditoria_auditor_alterado', 'auditoria', $id, [
+                'auditor_anterior_id' => (int)($result['auditor_anterior_id'] ?? 0),
+                'auditor_novo_id' => $novo,
+            ]);
+            $_SESSION['flash_success'] = 'Auditor responsável alterado com sucesso.';
+        } else {
+            $_SESSION['flash_error'] = $messages[(string)$result['reason']] ?? $messages['erro'];
+        }
+        $this->redirect('index.php?route=auditorias/edit&id=' . $id);
     }
 
     public function update(): void
@@ -531,7 +581,7 @@ class AuditoriasController extends BaseController
         }
         $respostas = $this->auditorias->respostasByAuditoria($id);
         $auditor = null;
-        $uid = (int)($item['updated_by'] ?? $item['created_by'] ?? 0);
+        $uid = AuditoriaModel::auditorIdOf($item);
         if ($uid > 0) {
             $u = $this->usuarios->find($uid);
             $auditor = $u['nome'] ?? $u['name'] ?? null;

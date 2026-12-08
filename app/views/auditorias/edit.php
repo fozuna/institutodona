@@ -16,6 +16,22 @@
             Esta auditoria está finalizada. Alterações serão registradas no histórico.
         </div>
     <?php endif; ?>
+    <?php if (!empty($podeAlterarAuditor)): ?>
+        <form method="post" action="index.php?route=auditorias/alterar_auditor" id="auditorForm" class="mb-4 bg-white shadow rounded p-4 flex flex-col md:flex-row md:items-end gap-3">
+            <input type="hidden" name="csrf" value="<?= Security::csrfToken() ?>" />
+            <input type="hidden" name="id" value="<?= (int)$item['id'] ?>" />
+            <div class="md:w-96">
+                <label for="auditorSelect" class="block text-sm">Auditor responsável</label>
+                <select name="auditor_id" id="auditorSelect" class="border rounded p-2 w-full" required>
+                    <?php foreach (($auditores ?? []) as $aud): ?>
+                        <option value="<?= (int)$aud['id'] ?>" <?= ((int)($auditorAtualId ?? 0) === (int)$aud['id']) ? 'selected' : '' ?>><?= htmlspecialchars((string)$aud['nome']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded bg-brand-brown text-white" data-alterar-auditor>Alterar auditor</button>
+            <p class="text-xs text-gray-500 md:ml-2">A troca é registrada no histórico da auditoria. Auditorias finalizadas não podem ter o auditor alterado.</p>
+        </form>
+    <?php endif; ?>
     <form method="post" action="index.php?route=auditorias/update" id="auditoriaEditForm" class="bg-white shadow rounded p-4 space-y-4">
         <input type="hidden" name="csrf" value="<?= Security::csrfToken() ?>" />
         <input type="hidden" name="id" value="<?= (int)$item['id'] ?>" />

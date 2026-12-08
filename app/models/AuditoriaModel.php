@@ -80,6 +80,10 @@ class AuditoriaModel extends BaseModel
             if (!\App\Database\Database::columnExists('auditorias', 'nome_auditoria')) {
                 $this->db->exec("ALTER TABLE auditorias ADD COLUMN nome_auditoria VARCHAR(180) NOT NULL DEFAULT '' AFTER data_auditoria");
             }
+            if (!\App\Database\Database::columnExists('auditorias', 'auditor_id')) {
+                $this->db->exec("ALTER TABLE auditorias ADD COLUMN auditor_id INT NULL AFTER updated_by");
+                try { $this->db->exec("ALTER TABLE auditorias ADD INDEX idx_auditorias_auditor (auditor_id)"); } catch (\PDOException $e) {}
+            }
             if (!\App\Database\Database::columnExists('auditorias', 'lock_version')) {
                 $this->db->exec("ALTER TABLE auditorias ADD COLUMN lock_version INT NOT NULL DEFAULT 1 AFTER updated_by");
             }
@@ -703,6 +707,80 @@ class AuditoriaModel extends BaseModel
                 ->execute($params);
         } catch (\PDOException $e) {
         }
+    }
+
+    /**
+     * Usuarios que podem ser designados auditor responsavel: equipe do Instituto
+     * (Instituto e Consultores). Usuarios de clientes nunca sao elegiveis.
+     */
+    public function auditoresElegiveis(): array
+    {
+        $stmt = $this->db->query("SELECT id, nome, email, tipo_acesso FROM usuarios WHERE tipo_acesso IN ('instituto','consultor') ORDER BY nome");
+        return $stmt ? ($stmt->fetchAll() ?: []) : [];
+    }
+
+    /** Id do usuario auditor: o designado (auditor_id) ou, no legado, quem atualizou/criou por ultimo. */
+    public static function auditorIdOf(array $auditoria): int
+    {
+        $explicit = (int)($auditoria['auditor_id'] ?? 0);
+        if ($explicit > 0) {
+            return $explicit;
+        }
+        return (int)($auditoria['updated_by'] ?? $auditoria['created_by'] ?? 0);
+    }
+
+    /**
+     * Troca o auditor responsavel de uma auditoria NAO finalizada.
+     * Retorna ['ok'=>bool, 'reason'=>?string]; reasons: 'not_found' (inexistente ou fora do
+     * escopo do usuario), 'finalizada', 'auditor_invalido', 'sem_alteracao', 'erro'.
+     * Registra o evento em auditoria_historico (auditor anterior/novo e quem alterou).
+     */
+    public function changeAuditor(int $id, int $novoAuditorId, int $userId): array
+    {
+        $this->ensureTables();
+        $current = $this->find($id); // find() aplica o escopo de tenant do usuario logado
+        if (!$current) {
+            return ['ok' => false, 'reason' => 'not_found'];
+        }
+        if ((string)($current['status'] ?? '') === 'Realizada') {
+            return ['ok' => false, 'reason' => 'finalizada'];
+        }
+        $elegivel = false;
+        foreach ($this->auditoresElegiveis() as $u) {
+            if ((int)$u['id'] === $novoAuditorId) {
+                $elegivel = true;
+                break;
+            }
+        }
+        if (!$elegivel) {
+            return ['ok' => false, 'reason' => 'auditor_invalido'];
+        }
+        $anterior = self::auditorIdOf($current);
+        if ($anterior === $novoAuditorId && (int)($current['auditor_id'] ?? 0) === $novoAuditorId) {
+            return ['ok' => false, 'reason' => 'sem_alteracao'];
+        }
+        try {
+            $this->db->beginTransaction();
+            $this->saveHistorySnapshot($id, $userId, [
+                'tipo' => 'troca_auditor',
+                'auditor_anterior_id' => $anterior,
+                'auditor_novo_id' => $novoAuditorId,
+                'alterado_por' => $userId,
+            ]);
+            $stmt = $this->db->prepare('UPDATE auditorias SET auditor_id = :auditor, updated_by = :uid, lock_version = lock_version + 1 WHERE id = :id AND deleted_at IS NULL AND status <> \'Realizada\'');
+            $stmt->execute(['auditor' => $novoAuditorId, 'uid' => $userId, 'id' => $id]);
+            if ($stmt->rowCount() < 1) {
+                $this->db->rollBack();
+                return ['ok' => false, 'reason' => 'erro'];
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            return ['ok' => false, 'reason' => 'erro'];
+        }
+        return ['ok' => true, 'reason' => null, 'auditor_anterior_id' => $anterior];
     }
 
     public function getLastError(): ?string

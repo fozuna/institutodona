@@ -443,12 +443,15 @@ CREATE TABLE IF NOT EXISTS auditorias (
   realizada_at DATETIME NULL,
   created_by INT NULL,
   updated_by INT NULL,
+  -- Item 05: auditor responsavel (usuarios.id); NULL = legado (ultimo usuario que atualizou/criou).
+  auditor_id INT NULL,
   lock_version INT NOT NULL DEFAULT 1,
   deleted_by INT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   deleted_at DATETIME NULL,
   INDEX idx_auditorias_nome (nome_auditoria),
+  INDEX idx_auditorias_auditor (auditor_id),
   CONSTRAINT fk_auditorias_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE CASCADE,
   CONSTRAINT fk_auditorias_setor FOREIGN KEY (setor_id) REFERENCES setores(id) ON DELETE RESTRICT,
   CONSTRAINT fk_auditorias_responsavel FOREIGN KEY (responsavel_id) REFERENCES colaboradores(id) ON DELETE RESTRICT

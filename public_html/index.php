@@ -459,6 +459,9 @@ switch ($route) {
     case 'auditorias/update':
         (new AuditoriasController())->update();
         break;
+    case 'auditorias/alterar_auditor':
+        (new AuditoriasController())->alterarAuditor();
+        break;
     case 'auditorias/show':
         (new AuditoriasController())->show();
         break;

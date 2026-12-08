@@ -132,6 +132,7 @@ final class AccessControl
         'save_presence',
         'api_finalize',
         'api_autosave',
+        'alterar_auditor',
     ];
 
     private const DELETE_ACTIONS = [
