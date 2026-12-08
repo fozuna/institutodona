@@ -73,7 +73,7 @@ $clienteQs = $clienteIdAgenda > 0 ? '&cliente=' . $clienteIdAgenda : '';
       .agenda-chip.treinamento { background: #ede9fe; border-color: #ddd6fe; }
       .agenda-chip.cronograma { background: #ccfbf1; border-color: #99f6e4; }
       .agenda-chip.indicador { background: #ffe4e6; border-color: #fecdd3; }
-      .agenda-empty { color: #9ca3af; font-size: 12px; }
+      .agenda-empty { color: #6b7280; font-size: 12px; }
       .agenda-more { font-size: 11px; color: #6b7280; }
       .agenda-modal-backdrop { position: fixed; inset: 0; background: rgba(17,24,39,.55); display: none; align-items: center; justify-content: center; z-index: 60; }
       .agenda-modal { width: min(920px, calc(100vw - 32px)); max-height: 85vh; overflow: hidden; background: #fff; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.2); display: flex; flex-direction: column; }

@@ -257,7 +257,7 @@ $latestItems = array_slice($latestItems, 0, 8);
   .dash-search input{padding-left:44px}
   .dash-pill-row{display:flex;flex-wrap:wrap;gap:8px}
   .dash-pill{border:1px solid #dbe3ee;background:#fff;color:#64748b;border-radius:999px;padding:10px 14px;font-weight:700;font-size:12px;cursor:pointer;transition:all .18s ease}
-  .dash-pill.is-active,.dash-pill:hover{background:#dbeafe;border-color:rgba(37,99,235,.2);color:#2563eb}
+  .dash-pill.is-active,.dash-pill:hover{background:#dbeafe;border-color:rgba(37,99,235,.2);color:#1d4ed8}
   .dash-table-wrap{overflow:auto;border:1px solid #e2e8f0;border-radius:20px}
   .dash-table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0}
   .dash-table thead th{position:sticky;top:0;background:rgba(248,250,252,.96);backdrop-filter:blur(8px);padding:14px 16px;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;border-bottom:1px solid #e2e8f0}

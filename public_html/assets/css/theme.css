@@ -6,7 +6,7 @@
   --brand-white: #ffffff;
   --brand-gray: #353535;
   --brand-black: #000000;
-  --brand-orange: #ea580c; /* Tailwind orange-600 */
+  --brand-orange: #c2410c; /* Tailwind orange-700: texto branco >= 4.5:1 (AA) */
 }
 
 /* Utilidades que complementam Tailwind via classes personalizadas */
@@ -271,11 +271,41 @@
   .submenu-panel { margin-left: 0.5rem; }
 }
 
+/* Contraste no tema claro (item 15): tons usados como TEXTO que ficavam abaixo de
+   4,5:1 sobre branco/cinza claro. `html .x` (especificidade 0,1,1) vence a
+   utilidade Tailwind gerada em runtime sem depender da ordem de carga, e e
+   superada por `.dark .x` (0,2,0) no tema escuro. */
+html .text-gray-400 { color: #6b7280; }
+html .text-gray-500 { color: #5b6472; }
+html .text-brand-pink { color: #be3a54; }
+.dark .text-brand-pink { color: var(--brand-pink); }
+
 /* Dark mode overrides básicos */
 .dark body { background-color: #0f172a; color: #e5e7eb; }
 .dark .bg-white { background-color: #111827; }
-.dark .text-gray-500 { color: #9ca3af; }
 .dark .text-brand-black { color: #e5e7eb; }
+
+/* Contraste (item 15 - LISTA DE CORRECOES): o tema escuro e ativado
+   automaticamente pelo sistema operacional (comum em celulares) e as
+   utilidades abaixo continuavam com cores de tema claro, gerando texto claro
+   sobre fundo claro (cabecalhos de tabela) e texto escuro sobre fundo escuro
+   (links azul-marinho, cinzas 600/700). Cada par abaixo atinge WCAG AA (>= 4.5:1)
+   sobre #111827 / #1f2937 / #374151. */
+.dark .bg-gray-50, .dark .bg-gray-100, .dark .hover\:bg-gray-50:hover, .dark .hover\:bg-gray-100:hover { background-color: #1f2937; }
+.dark .bg-gray-200 { background-color: #374151; }
+.dark .border-gray-100, .dark .border-gray-200, .dark .border-gray-300 { border-color: #334155; }
+.dark .text-gray-400 { color: #b4bcc8; }
+.dark .text-gray-500 { color: #aab2bf; }
+.dark .text-gray-600 { color: #cbd5e1; }
+.dark .text-gray-700 { color: #d1d5db; }
+.dark .text-gray-800, .dark .text-gray-900 { color: #e5e7eb; }
+.dark .text-brand-brown { color: #cbd5e1; }
+.dark .text-brand-red { color: #ff7a59; }
+.dark .text-brand-orange { color: #fb923c; }
+.dark .app-topbar { background: rgba(15, 23, 42, 0.96); border-bottom-color: #334155; }
+.dark .app-topbar .sidebar-toggle:hover { background-color: rgba(255, 255, 255, 0.08); }
+/* Botao/etiqueta rosa da marca com texto branco: 2,5:1 (reprova AA); texto escuro: ~7:1. */
+.bg-brand-pink.text-white { color: #111827; }
 
 /* Emulação mínima de @tailwindcss/forms */
 input[type="text"], input[type="email"], input[type="password"], input[type="number"], select, textarea, input[type="date"] {
