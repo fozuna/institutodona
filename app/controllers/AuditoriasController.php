@@ -1703,7 +1703,7 @@ class AuditoriasController extends BaseController
         // ---- Status / Farol ----
         $status = $this->requestList(['status']);
         if (!empty($status)) {
-            $status = array_values(array_intersect($status, ['Agendada', 'Em Auditoria', 'Realizada']));
+            $status = array_values(array_intersect($status, ['Rascunho', 'Agendada', 'Em Auditoria', 'Realizada']));
             if (empty($status)) {
                 $status = ['__invalido__'];
             }

@@ -56,7 +56,9 @@
                 ['id' => 'departamentos', 'name' => 'departamentos[]', 'label' => 'Departamento', 'all' => 'Todos', 'options' => $optsDepartamentos, 'selected' => $selDepartamentos, 'dependsOn' => 'clientes'],
                 ['id' => 'setores', 'name' => 'setores[]', 'label' => 'Setor', 'all' => 'Todos', 'options' => $optsSetores, 'selected' => $selSetores, 'dependsOn' => 'clientes', 'emptyHint' => 'Selecione uma Empresa para listar os setores.'],
                 ['id' => 'status', 'name' => 'status[]', 'label' => 'Status', 'all' => 'Todos', 'selected' => $selStatus, 'options' => [
+                    ['value' => 'Rascunho', 'label' => 'Rascunho'],
                     ['value' => 'Agendada', 'label' => 'Agendada'],
+                    ['value' => 'Em Auditoria', 'label' => 'Em Auditoria'],
                     ['value' => 'Realizada', 'label' => 'Realizada'],
                 ]],
                 ['id' => 'farol', 'name' => 'farol[]', 'label' => 'Farol', 'all' => 'Todos', 'selected' => $selFarol, 'options' => [
