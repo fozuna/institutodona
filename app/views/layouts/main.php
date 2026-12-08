@@ -67,7 +67,6 @@ $brandFooter = \App\Core\AppBrand::FOOTER_LABEL;
                         || strpos($r, 'departamentos/') === 0
                         || strpos($r, 'setores/') === 0
                         || strpos($r, 'funcoes/') === 0
-                        || strpos($r, 'colaboradores/') === 0
                         || strpos($r, 'usuarios/') === 0
                         || strpos($r, 'consultores/') === 0
                         || strpos($r, 'pilares/') === 0;
@@ -92,12 +91,13 @@ $brandFooter = \App\Core\AppBrand::FOOTER_LABEL;
                     $canDepartamentos = $user && \App\Core\AccessControl::canAccessRoute('departamentos/index', 'GET', $user);
                     $canSetores = $user && \App\Core\AccessControl::canAccessRoute('setores/index', 'GET', $user);
                     $canFuncoes = $user && \App\Core\AccessControl::canAccessRoute('funcoes/index', 'GET', $user);
-                    $canColaboradores = $user && \App\Core\AccessControl::canAccessRoute('colaboradores/index', 'GET', $user);
+                    // Item 13: "Colaboradores" saiu do submenu Cadastros; a tela segue acessivel pelo
+                    // Perfil do Cliente e pela subnavegacao de Pessoas (rota e permissoes inalteradas).
                     $canPessoasAvaliacoes = $user && \App\Core\AccessControl::canAccessRoute('pessoas/index', 'GET', $user);
                     $hasPessoasMenu = $canTreinamentos || $canPessoasAvaliacoes;
                     $hasProcessosMenu = $canBiblioteca || $canAuditorias || $canReunioes || $canCoaching || $canProcessos;
                     $hasResultadosMenu = $canIndicadores;
-                    $hasCadastrosMenu = $canClientes || $canUsuarios || $canConsultores || $canPilares || $canDepartamentos || $canSetores || $canFuncoes || $canColaboradores;
+                    $hasCadastrosMenu = $canClientes || $canUsuarios || $canConsultores || $canPilares || $canDepartamentos || $canSetores || $canFuncoes;
 
                     // Sprint de normalizacao do menu lateral: dois helpers garantem que TODO item
                     // (simples ou pai de submenu) compartilhe exatamente a mesma estrutura interna
@@ -230,9 +230,6 @@ $brandFooter = \App\Core\AppBrand::FOOTER_LABEL;
                             <?php endif; ?>
                             <?php if ($canFuncoes): ?>
                             <?= $navLink('funcoes/index', 'briefcase', 'Funções', strpos($r,'funcoes/')===0, 'submenu-link') ?>
-                            <?php endif; ?>
-                            <?php if ($canColaboradores): ?>
-                            <?= $navLink('colaboradores/index', 'users', 'Colaboradores', strpos($r,'colaboradores/')===0, 'submenu-link') ?>
                             <?php endif; ?>
                         </div>
                     </div>
