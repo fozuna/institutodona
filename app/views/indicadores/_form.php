@@ -183,7 +183,7 @@ $formatInput = static function ($raw): string {
           <option value=""><?= htmlspecialchars($t('indicadores.option.select')) ?></option>
           <?php foreach ($unidades as $unidade): ?>
             <option value="<?= (int)$unidade['id'] ?>" <?= ((int)$value('unidade_medida_id', 0) === (int)$unidade['id']) ? 'selected' : '' ?>>
-              <?= htmlspecialchars($unidade['nome'] . ' (' . $unidade['simbolo'] . ' · ' . $unidade['tipo'] . ')') ?>
+              <?= htmlspecialchars($unidade['nome'] . ' (' . implode(' · ', array_filter([(string)$unidade['simbolo'], (string)$unidade['tipo']], static fn($p) => $p !== '')) . ')') ?>
             </option>
           <?php endforeach; ?>
         </select>
