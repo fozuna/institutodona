@@ -28,3 +28,15 @@
 | Testes/publicação | Transversal | — | — | não medido | 8 h | Publicação em produção **não realizada** (fora do escopo autorizado) | — | — | Pendente de autorização |
 
 **Observação sobre a regressão do item 13:** o commit `e85dd12` foi feito enquanto `menu_lateral_normalizacao_regression_test` falhava (a cadeia de comandos do shell não interrompeu). O teste foi corrigido em `73a9be2`, logo em seguida. Registrado aqui por transparência.
+
+## Fase P4 — validação final (08/12/2026)
+
+| Atividade | Janela automatizada | Tempo humano medido | Estimativa | Resultado |
+|---|---|---|---|---|
+| Diagnóstico e correção das 2 falhas de exportação (baseline `718da73` em worktree isolado) | commit `7cbda12` | não medido | — | Falhas preexistentes/ambientais; corrigidas sem alterar assertions |
+| Suíte completa com ZIP e sem ZIP | — | não medido | — | 0 falhas nos dois modos |
+| Bateria e2e HTTP autenticada (49 verificações) + evidência mobile | — | não medido | — | 0 falhas |
+| Consulta SQL somente leitura do item 11 | — | não medido | — | Preparada e validada localmente |
+| Homologação técnica dos 15 itens e preparação de publicação | — | não medido | — | Ver painel de entregas |
+
+Tempo humano (validação, homologação com o cliente, publicação) segue **não medido**; nenhuma hora estimada foi convertida em hora trabalhada.
