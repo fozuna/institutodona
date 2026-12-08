@@ -410,6 +410,121 @@ class CronogramaController extends BaseController
         echo $pdf;
     }
 
+    /**
+     * Item 08 / P3.2: relatorio de atividades do proximo mes (ou do mes escolhido), por cliente.
+     * formato: html (tela), pdf ou xlsx. Escopo de cliente garantido pelo Model.
+     */
+    public function relatorioProximoMes(): void
+    {
+        $this->requireClienteAdminAccess();
+        $periodo = \App\Core\CronogramaRelatorioPeriodo::resolver((string)($_GET['mes'] ?? ''));
+        $clientes = (new ClienteModel())->allActive();
+        $clienteId = (int)($_GET['cliente_id'] ?? 0);
+        $permitidos = array_map('intval', array_column($clientes, 'id'));
+        if ($clienteId > 0 && !in_array($clienteId, $permitidos, true)) {
+            http_response_code(403);
+            echo 'Cliente fora do seu escopo.';
+            return;
+        }
+        $atividades = $this->eventos->atividadesPorPeriodo($periodo['inicio'], $periodo['fim'], $clienteId > 0 ? $clienteId : null);
+        $formato = (string)($_GET['formato'] ?? 'html');
+        $clienteNome = '';
+        foreach ($clientes as $c) {
+            if ((int)$c['id'] === $clienteId) {
+                $clienteNome = (string)$c['nome_empresa'];
+            }
+        }
+        $user = $_SESSION['user'] ?? [];
+
+        if ($formato === 'xlsx' || $formato === 'pdf') {
+            AuditLogger::log('cronograma_relatorio_mes', 'cronograma', null, [
+                'formato' => $formato,
+                'mes' => $periodo['mes'],
+                'cliente_id' => $clienteId > 0 ? $clienteId : null,
+                'total' => count($atividades),
+                'usuario_id' => (int)($user['id'] ?? 0),
+            ]);
+        }
+
+        if ($formato === 'xlsx') {
+            $linhas = [];
+            foreach ($atividades as $a) {
+                $linhas[] = [
+                    'data' => DateHelper::formatDate((string)$a['data']),
+                    'cliente' => (string)$a['cliente_nome'],
+                    'cronograma' => (string)($a['cronograma_nome'] ?? ''),
+                    'topico' => (string)$a['topico'],
+                    'atividade' => (string)$a['atividade'],
+                    'unidade' => (string)($a['unidade'] ?? ''),
+                    'responsavel' => (string)($a['responsavel'] ?? ''),
+                    'modelo' => (string)($a['modelo'] ?? ''),
+                    'status' => (string)$a['status'],
+                ];
+            }
+            $filename = 'atividades_' . $periodo['mes'] . '_' . date('Ymd_His') . '.xlsx';
+            $path = \App\Core\XlsxExport::exportRows($linhas, [
+                'data' => 'Data', 'cliente' => 'Cliente', 'cronograma' => 'Cronograma', 'topico' => 'Tópico',
+                'atividade' => 'Atividade', 'unidade' => 'Unidade', 'responsavel' => 'Responsável', 'modelo' => 'Modelo', 'status' => 'Status',
+            ], $filename, [
+                'report_title' => 'Atividades de ' . $periodo['label'],
+                'header_title' => 'Atividades de ' . $periodo['label'],
+                'header_subtitle' => $clienteNome !== '' ? $clienteNome : 'Todos os clientes do seu escopo',
+                'sheet_name' => 'Atividades',
+            ]);
+            while (PHP_SAPI !== 'cli' && ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Content-Length: ' . filesize($path));
+            readfile($path);
+            @unlink($path);
+            return;
+        }
+
+        if ($formato === 'pdf') {
+            if (!PdfSupport::isDompdfAvailable()) {
+                http_response_code(503);
+                echo PdfSupport::missingDompdfMessage() . ' Código: ' . PdfSupport::newErrorId();
+                return;
+            }
+            $branding = ReportBranding::aplicarBrandingRelatorio('pdf', ['report_title' => 'Atividades de ' . $periodo['label']]);
+            $emitidoPor = (string)($user['nome'] ?? 'Usuário');
+            $geradoEm = DateHelper::now();
+            ob_start();
+            require __DIR__ . '/../views/cronograma/relatorio_mes_pdf.php';
+            $html = (string)ob_get_clean();
+            $options = new \Dompdf\Options();
+            $options->set('isRemoteEnabled', false);
+            $options->set('isHtml5ParserEnabled', true);
+            $options->set('isPhpEnabled', false);
+            $options->set('defaultFont', 'DejaVu Sans');
+            $options->setChroot(dirname(__DIR__, 2));
+            $dompdf = new \Dompdf\Dompdf($options);
+            $dompdf->setPaper('A4', 'landscape');
+            $dompdf->loadHtml($html, 'UTF-8');
+            $dompdf->render();
+            $pdf = (string)$dompdf->output();
+            while (PHP_SAPI !== 'cli' && ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            header('Content-Type: application/pdf');
+            header('X-Content-Type-Options: nosniff');
+            header('Content-Length: ' . strlen($pdf));
+            header('Content-Disposition: attachment; filename="atividades_' . $periodo['mes'] . '.pdf"');
+            echo $pdf;
+            return;
+        }
+
+        $this->render('cronograma/relatorio_mes', [
+            'pageTitle' => 'Atividades de ' . $periodo['label'],
+            'periodo' => $periodo,
+            'clientes' => $clientes,
+            'clienteId' => $clienteId,
+            'atividades' => $atividades,
+        ]);
+    }
+
     public function addEvento(): void
     {
         $this->requireClienteAdminAccess();

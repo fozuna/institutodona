@@ -295,6 +295,9 @@ switch ($route) {
     case 'cronograma/show':
         (new CronogramaController())->show();
         break;
+    case 'cronograma/relatorioProximoMes':
+        (new CronogramaController())->relatorioProximoMes();
+        break;
     case 'cronograma/grid_pdf':
         (new CronogramaController())->gridPdf();
         break;

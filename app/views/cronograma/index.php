@@ -2,7 +2,10 @@
 <div class="p-6">
   <div class="flex justify-between items-center mb-4">
     <h1 class="text-2xl font-bold text-brand-black">Cronogramas</h1>
-    <a class="px-3 py-2 rounded bg-brand-red text-white" href="index.php?route=cronograma/create">Novo Cronograma</a>
+    <div class="flex gap-2">
+      <a class="px-3 py-2 rounded bg-gray-200 text-brand-brown" href="index.php?route=cronograma/relatorioProximoMes">Atividades do próximo mês</a>
+      <a class="px-3 py-2 rounded bg-brand-red text-white" href="index.php?route=cronograma/create">Novo Cronograma</a>
+    </div>
   </div>
   <?php if (!empty($flashSuccess)): ?>
     <div class="mb-4 p-3 rounded bg-green-50 border border-green-200 text-green-800 text-sm"><?= htmlspecialchars((string)$flashSuccess) ?></div>

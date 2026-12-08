@@ -232,6 +232,41 @@ class CronogramaEventoModel extends BaseModel
         return CronogramaOrdering::sortEvents($stmt->fetchAll());
     }
 
+    /**
+     * Atividades planejadas de cronogramas ativos no periodo [inicio, fim] (YYYY-MM-DD), limitadas ao
+     * escopo do usuario (tenantInCondition). $clienteId opcional restringe a um cliente.
+     * Ordem: data, cliente, sequencia natural da atividade e id.
+     */
+    public function atividadesPorPeriodo(string $inicio, string $fim, ?int $clienteId = null, ?string $status = null): array
+    {
+        $this->ensureTables();
+        $params = ['ini' => $inicio, 'fim' => $fim];
+        $scope = $this->tenantInCondition('cr.id_cliente', $params, 'cap');
+        $sql = "SELECT ce.id, ce.id_cronograma, ce.data, ce.topico, ce.unidade, ce.atividade, ce.responsavel, ce.modelo, ce.status,
+                       cr.id_cliente AS cliente_id, cl.nome_empresa AS cliente_nome, cr.nome AS cronograma_nome
+                FROM cronograma_eventos ce
+                JOIN cronogramas cr ON cr.id = ce.id_cronograma
+                JOIN clientes cl ON cl.id = cr.id_cliente
+                WHERE ce.data BETWEEN :ini AND :fim AND cr.ativo = 1 AND $scope";
+        if ($clienteId !== null && $clienteId > 0) {
+            $sql .= ' AND cr.id_cliente = :cid';
+            $params['cid'] = $clienteId;
+        }
+        if ($status !== null && $status !== '') {
+            $sql .= ' AND ce.status = :st';
+            $params['st'] = $status;
+        }
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+        usort($rows, static function (array $a, array $b): int {
+            return [(string)$a['data'], mb_strtolower((string)$a['cliente_nome'])] <=> [(string)$b['data'], mb_strtolower((string)$b['cliente_nome'])]
+                ?: CronogramaOrdering::compareText($a['atividade'] ?? '', $b['atividade'] ?? '')
+                ?: ((int)$a['id'] <=> (int)$b['id']);
+        });
+        return $rows;
+    }
+
     public function find(int $id): ?array
     {
         $this->ensureTables();
