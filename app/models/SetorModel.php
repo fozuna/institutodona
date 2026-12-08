@@ -129,6 +129,27 @@ class SetorModel extends BaseModel
         return $stmt->fetchAll();
     }
 
+    /**
+     * Equivalente em lote de activeByCliente() (evita N+1 por empresa).
+     *
+     * @param array<int> $clienteIds
+     * @return array<int, array> clienteId => setores ativos
+     */
+    public function activeByClientesIndexed(array $clienteIds): array
+    {
+        $this->ensureTable();
+        return $this->batchRowsByClienteVisibility($clienteIds, 'departamento_id', function (array $depIds): array {
+            $in = implode(',', array_map('intval', $depIds));
+            return $this->db->query(
+                "SELECT s.id, s.nome, s.departamento_id, d.nome AS departamento, d.cliente_id
+                 FROM setores s
+                 JOIN departamentos d ON d.id = s.departamento_id
+                 WHERE s.ativo = 1 AND d.ativo = 1 AND d.id IN ($in)
+                 ORDER BY d.nome, s.nome, s.id"
+            )->fetchAll() ?: [];
+        });
+    }
+
     public function findActive(int $id, ?int $departamentoId = null): ?array
     {
         $this->ensureTable();

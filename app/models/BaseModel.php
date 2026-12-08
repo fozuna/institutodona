@@ -250,6 +250,105 @@ abstract class BaseModel
         return '(' . implode(' OR ', $parts) . ')';
     }
 
+    /**
+     * Versão em lote de departamentoVisibilitySql(): descobre, em UMA consulta, quais
+     * departamentos cada cliente enxerga (vínculo explícito em departamento_clientes OU
+     * compartilhar_todas_filiais dentro do mesmo grupo matriz/filiais). A regra é a mesma
+     * do EXISTS por cliente; só evita executá-lo uma vez por empresa (N+1).
+     *
+     * @param array<int> $clienteIds ids de clientes já resolvidos (efetivos)
+     * @return array<int, array<int, true>> clienteId => [departamentoId => true]
+     */
+    protected function departamentoVisibleIdsByCliente(array $clienteIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $clienteIds))));
+        if (empty($ids)) {
+            return [];
+        }
+        $in = implode(',', $ids);
+        $rows = $this->db->query(
+            "SELECT dc.departamento_id AS dep_id, req.id AS cliente_id
+             FROM departamento_clientes dc
+             JOIN clientes req ON req.id = dc.cliente_id
+             JOIN departamentos d ON d.id = dc.departamento_id
+             JOIN clientes owner_cli ON owner_cli.id = d.cliente_id
+             WHERE req.id IN ($in)
+             UNION
+             SELECT d.id AS dep_id, req.id AS cliente_id
+             FROM departamentos d
+             JOIN clientes owner_cli ON owner_cli.id = d.cliente_id
+             JOIN clientes req
+               ON (CASE WHEN COALESCE(owner_cli.matriz_id, 0) > 0 THEN owner_cli.matriz_id ELSE owner_cli.id END)
+                = (CASE WHEN COALESCE(req.matriz_id, 0) > 0 THEN req.matriz_id ELSE req.id END)
+             WHERE COALESCE(d.compartilhar_todas_filiais, 0) = 1
+               AND req.id IN ($in)"
+        )->fetchAll();
+        $visible = [];
+        foreach ($rows as $row) {
+            $visible[(int)$row['cliente_id']][(int)$row['dep_id']] = true;
+        }
+        return $visible;
+    }
+
+    /**
+     * Executa uma consulta de catálogo (departamentos/setores/funções) UMA vez para todos os
+     * clientes e distribui as linhas por cliente, preservando a ordenação da consulta,
+     * a normalização de escopo (normalizeScopedClienteId) e a checagem de acesso
+     * (canAccessClienteId) usadas nas versões por cliente.
+     *
+     * @param array<int> $clienteIds
+     * @param string $depKey coluna da linha que referencia o departamento
+     * @param callable(array<int>): array $fetchRows recebe os ids de departamento e devolve as linhas já ordenadas
+     * @return array<int, array> clienteId (como informado) => linhas
+     */
+    protected function batchRowsByClienteVisibility(array $clienteIds, string $depKey, callable $fetchRows): array
+    {
+        $effective = [];
+        foreach ($clienteIds as $cid) {
+            $cid = (int)$cid;
+            if (isset($effective[$cid])) {
+                continue;
+            }
+            $eff = (int)$this->normalizeScopedClienteId($cid);
+            $effective[$cid] = ($eff > 0 && $this->canAccessClienteId($eff)) ? $eff : 0;
+        }
+        $out = array_fill_keys(array_keys($effective), []);
+        $effIds = array_values(array_unique(array_filter($effective)));
+        if (empty($effIds)) {
+            return $out;
+        }
+        $visible = $this->departamentoVisibleIdsByCliente($effIds);
+        $depIds = [];
+        foreach ($visible as $deps) {
+            foreach ($deps as $depId => $_) {
+                $depIds[$depId] = $depId;
+            }
+        }
+        if (empty($depIds)) {
+            return $out;
+        }
+        $rows = $fetchRows(array_values($depIds));
+        $idxByDep = [];
+        foreach ($rows as $i => $row) {
+            $idxByDep[(int)($row[$depKey] ?? 0)][] = $i;
+        }
+        $perEffective = [];
+        foreach ($effIds as $eff) {
+            $idx = [];
+            foreach ($visible[$eff] ?? [] as $depId => $_) {
+                if (isset($idxByDep[$depId])) {
+                    array_push($idx, ...$idxByDep[$depId]);
+                }
+            }
+            sort($idx);
+            $perEffective[$eff] = array_map(static fn(int $i): array => $rows[$i], $idx);
+        }
+        foreach ($effective as $cid => $eff) {
+            $out[$cid] = $eff > 0 ? ($perEffective[$eff] ?? []) : [];
+        }
+        return $out;
+    }
+
     protected function departamentoBelongsToCatalogCliente(int $departamentoId, ?int $clienteId = null): bool
     {
         $departamentoId = (int)$departamentoId;

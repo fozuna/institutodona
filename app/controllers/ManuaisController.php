@@ -115,9 +115,10 @@ class ManuaisController extends BaseController
         $empresa = (int)($this->resolveScopedClienteId($empresa > 0 ? $empresa : null) ?? 0);
         $clientes = $this->clientes->allActive();
         $allDepartamentos = [];
-        foreach ($clientes as $cliente) {
-            $clienteId = (int)($cliente['id'] ?? 0);
-            foreach ($this->departamentos->allByCliente($clienteId) as $dep) {
+        $clienteIds = array_map(static fn(array $c): int => (int)($c['id'] ?? 0), $clientes);
+        $depsPorCliente = $this->departamentos->allByClientesIndexed($clienteIds);
+        foreach ($clienteIds as $clienteId) {
+            foreach ($depsPorCliente[$clienteId] ?? [] as $dep) {
                 $allDepartamentos[] = $dep;
             }
         }
@@ -147,9 +148,10 @@ class ManuaisController extends BaseController
         $empresaId = (int)($item['empresa_id'] ?? 0);
         $clientes = $this->clientes->all();
         $allDepartamentos = [];
-        foreach ($clientes as $cliente) {
-            $clienteId = (int)($cliente['id'] ?? 0);
-            foreach ($this->departamentos->allByCliente($clienteId) as $dep) {
+        $clienteIds = array_map(static fn(array $c): int => (int)($c['id'] ?? 0), $clientes);
+        $depsPorCliente = $this->departamentos->allByClientesIndexed($clienteIds);
+        foreach ($clienteIds as $clienteId) {
+            foreach ($depsPorCliente[$clienteId] ?? [] as $dep) {
                 $allDepartamentos[] = $dep;
             }
         }

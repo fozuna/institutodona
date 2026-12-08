@@ -155,6 +155,25 @@ class DepartamentoModel extends BaseModel
         return array_map(fn(array $row): array => $this->hydrateVisibilitySummary($row), $stmt->fetchAll() ?: []);
     }
 
+    /**
+     * Equivalente em lote de allByCliente(): uma única rodada de consultas para todos os
+     * clientes informados. Mesma visibilidade, escopo de tenant e ordenação (d.nome).
+     *
+     * @param array<int> $clienteIds
+     * @return array<int, array> clienteId => departamentos
+     */
+    public function allByClientesIndexed(array $clienteIds): array
+    {
+        $this->ensureTable();
+        return $this->batchRowsByClienteVisibility($clienteIds, 'id', function (array $depIds): array {
+            $in = implode(',', array_map('intval', $depIds));
+            $rows = $this->db->query($this->baseSelect() . " WHERE d.id IN ($in)
+                GROUP BY d.id, d.nome, d.cliente_id, d.compartilhar_todas_filiais, d.ativo, owner.nome_empresa
+                ORDER BY d.nome, d.id")->fetchAll() ?: [];
+            return array_map(fn(array $row): array => $this->hydrateVisibilitySummary($row), $rows);
+        });
+    }
+
     public function allByClientes(array $clienteIds): array
     {
         $this->ensureTable();

@@ -114,6 +114,28 @@ class FuncaoModel extends BaseModel
         return $stmt->fetchAll();
     }
 
+    /**
+     * Equivalente em lote de activeByCliente() (evita N+1 por empresa).
+     *
+     * @param array<int> $clienteIds
+     * @return array<int, array> clienteId => funções ativas
+     */
+    public function activeByClientesIndexed(array $clienteIds): array
+    {
+        $this->ensureTable();
+        return $this->batchRowsByClienteVisibility($clienteIds, 'departamento_id', function (array $depIds): array {
+            $in = implode(',', array_map('intval', $depIds));
+            return $this->db->query(
+                "SELECT f.id, f.nome, f.setor_id, s.nome AS setor, s.departamento_id, d.nome AS departamento, d.cliente_id
+                 FROM funcoes f
+                 JOIN setores s ON s.id = f.setor_id
+                 JOIN departamentos d ON d.id = s.departamento_id
+                 WHERE f.ativo = 1 AND s.ativo = 1 AND d.ativo = 1 AND d.id IN ($in)
+                 ORDER BY d.nome, s.nome, f.nome, f.id"
+            )->fetchAll() ?: [];
+        });
+    }
+
     public function activeByCliente(int $clienteId): array
     {
         $this->ensureTable();

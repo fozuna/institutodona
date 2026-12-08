@@ -1219,18 +1219,32 @@ class TreinamentosController extends BaseController
         }, $rows);
     }
 
+    /**
+     * Concatena, na ordem de $ids, as linhas devolvidas por um carregamento em lote
+     * (mesmo resultado do antigo laço array_merge por cliente, sem O(n²)).
+     *
+     * @param array<int, array> $byCliente
+     * @param array<int> $ids
+     */
+    private function flattenByCliente(array $byCliente, array $ids): array
+    {
+        $lists = [];
+        foreach ($ids as $id) {
+            if (!empty($byCliente[$id])) {
+                $lists[] = $byCliente[$id];
+            }
+        }
+        return $lists ? array_merge(...$lists) : [];
+    }
+
     private function setorOptions(): array
     {
         if (Auth::isInstituto()) {
-            $rows = [];
-            foreach ($this->clienteOptions() as $cliente) {
-                $rows = array_merge($rows, $this->setoresModel->activeByCliente((int)($cliente['id'] ?? 0)));
-            }
+            $ids = array_map(static fn(array $c): int => (int)($c['id'] ?? 0), $this->clienteOptions());
+            $rows = $this->flattenByCliente($this->setoresModel->activeByClientesIndexed($ids), $ids);
         } else {
-            $rows = [];
-            foreach (Auth::allowedClientIds() as $clienteId) {
-                $rows = array_merge($rows, $this->setoresModel->activeByCliente((int)$clienteId));
-            }
+            $ids = array_map('intval', Auth::allowedClientIds());
+            $rows = $this->flattenByCliente($this->setoresModel->activeByClientesIndexed($ids), $ids);
         }
         $unique = [];
         foreach ($rows as $row) {
@@ -1249,15 +1263,11 @@ class TreinamentosController extends BaseController
     private function funcaoOptions(): array
     {
         if (Auth::isInstituto()) {
-            $rows = [];
-            foreach ($this->clienteOptions() as $cliente) {
-                $rows = array_merge($rows, $this->funcoesModel->activeByCliente((int)($cliente['id'] ?? 0)));
-            }
+            $ids = array_map(static fn(array $c): int => (int)($c['id'] ?? 0), $this->clienteOptions());
+            $rows = $this->flattenByCliente($this->funcoesModel->activeByClientesIndexed($ids), $ids);
         } else {
-            $rows = [];
-            foreach (Auth::allowedClientIds() as $clienteId) {
-                $rows = array_merge($rows, $this->funcoesModel->activeByCliente((int)$clienteId));
-            }
+            $ids = array_map('intval', Auth::allowedClientIds());
+            $rows = $this->flattenByCliente($this->funcoesModel->activeByClientesIndexed($ids), $ids);
         }
         $unique = [];
         foreach ($rows as $row) {
