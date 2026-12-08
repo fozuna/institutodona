@@ -31,7 +31,7 @@ class DepartamentosController extends BaseController
     {
         $this->requireLogin();
         $cliente = isset($_GET['cliente']) ? (int)$_GET['cliente'] : 0;
-        $clientes = $this->clientes->all();
+        $clientes = $this->clientes->allActive();
         if ($cliente <= 0 && !empty($clientes)) {
             $cliente = (int)($clientes[0]['id'] ?? 0);
         }

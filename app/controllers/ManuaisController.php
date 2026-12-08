@@ -97,7 +97,7 @@ class ManuaisController extends BaseController
         }
         $empresa = (int)($_GET['empresa_id'] ?? $_GET['cliente'] ?? 0);
         $empresa = (int)($this->resolveScopedClienteId($empresa > 0 ? $empresa : null) ?? 0);
-        $clientes = $this->clientes->all();
+        $clientes = $this->clientes->allActive();
         $allDepartamentos = [];
         foreach ($clientes as $cliente) {
             $clienteId = (int)($cliente['id'] ?? 0);

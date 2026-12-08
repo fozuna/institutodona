@@ -20,7 +20,7 @@ trait PessoasFiltrosTrait
      */
     protected function resolverEscopoPessoas(array $get): array
     {
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $acessiveis = array_map(static fn(array $c): int => (int)$c['id'], $clientes);
         $empresaReq = (int)($get['empresa_id'] ?? 0);
         $empresaSel = ($empresaReq > 0 && in_array($empresaReq, $acessiveis, true)) ? $empresaReq : 0;

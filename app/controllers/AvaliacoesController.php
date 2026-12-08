@@ -38,7 +38,7 @@ class AvaliacoesController extends BaseController
     {
         $this->requireLogin();
         $cliente = isset($_GET['cliente']) ? (int)$_GET['cliente'] : 0;
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $values = $this->defaultValues();
         if ($cliente > 0) {
             $values['modo_cadastro'] = 'existente';
@@ -58,7 +58,7 @@ class AvaliacoesController extends BaseController
         $this->requireLogin();
         $csrf = $_POST['csrf'] ?? null;
         if (!Security::verifyCsrf($csrf)) { http_response_code(400); echo 'CSRF inválido'; return; }
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $clientesById = [];
         foreach ($clientes as $cl) {
             $cid = (int)($cl['id'] ?? 0);

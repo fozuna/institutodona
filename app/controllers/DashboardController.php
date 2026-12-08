@@ -34,7 +34,7 @@ class DashboardController extends BaseController
         $filters = $this->readDashboardFilters();
         $selectedCliente = (is_array($filters['cliente_ids'] ?? null) && count($filters['cliente_ids']) === 1) ? (int)$filters['cliente_ids'][0] : null;
 
-        $clientes = $this->clientes->all();
+        $clientes = $this->clientes->allActive();
         $kanbanData = [
             'Planejado' => [],
             'Em Andamento' => [],
@@ -166,7 +166,7 @@ class DashboardController extends BaseController
         $this->requireLogin();
         $filters = $this->readDashboardFilters();
         $data = $this->resumoMesData($filters);
-        $clientes = $this->clientes->all();
+        $clientes = $this->clientes->allActive();
         AuditLogger::log('dashboard_resumo_mes', 'dashboard', null, [
             'month_start' => (string)($filters['month_start'] ?? ''),
             'month_end' => (string)($filters['month_end'] ?? ''),
@@ -845,11 +845,13 @@ class DashboardController extends BaseController
             // item. array_intersect() ja garante que nenhum id fora do tenant
             // sobrevive; o fallback abaixo so amplia para a carteira inteira,
             // nunca para IDs externos.
-            $allowed = Auth::allowedClientIds();
+            // Clientes inativos nao compoem o escopo operacional do Dashboard.
+            $ativos = array_values(array_filter(array_map('intval', array_column($this->clientes->allActive(), 'id'))));
+            $allowed = array_values(array_intersect(Auth::allowedClientIds(), $ativos));
             $scoped = array_values(array_intersect($clienteIds, $allowed));
             return empty($scoped) ? $allowed : $scoped;
         }
-        $all = array_values(array_filter(array_map('intval', array_column($this->clientes->all(), 'id'))));
+        $all = array_values(array_filter(array_map('intval', array_column($this->clientes->allActive(), 'id'))));
         if (!empty($clienteIds)) {
             return array_values(array_intersect($clienteIds, $all));
         }

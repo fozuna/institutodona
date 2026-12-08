@@ -31,7 +31,7 @@ class AgendaController extends BaseController
             'calendar' => $calendar,
             'events' => $events,
             'eventType' => $type,
-            'clientes' => $this->clientes->all(),
+            'clientes' => $this->clientes->allActive(),
             'clienteId' => $clienteId,
         ]);
     }

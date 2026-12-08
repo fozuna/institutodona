@@ -296,7 +296,7 @@ class PessoasGestaoController extends BaseController
         $this->requireClienteAdminAccess();
         $colaboradorId = (int)($_GET['colaborador_id'] ?? 0);
         $colaborador = $colaboradorId > 0 ? $this->colaboradorSeguro($colaboradorId) : null;
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $acessiveis = array_map(static fn(array $c): int => (int)$c['id'], $clientes);
         $empresaReq = $colaborador ? (int)$colaborador['cliente_id'] : (int)($_GET['empresa_id'] ?? 0);
         $empresaSel = ($empresaReq > 0 && in_array($empresaReq, $acessiveis, true)) ? $empresaReq

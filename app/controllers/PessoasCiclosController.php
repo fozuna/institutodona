@@ -59,7 +59,7 @@ class PessoasCiclosController extends BaseController
         $modelosDisponiveis = $empresaId > 0 ? array_values(array_filter($this->modelos->listByEmpresa($empresaId), static fn(array $m): bool => (int)$m['ativo'] === 1)) : [];
         $this->render('pessoas/ciclos/create', [
             'pageTitle' => 'Novo Ciclo de Avaliação',
-            'clientes' => $this->clientes->all(),
+            'clientes' => $this->clientes->allActive(),
             'selectedEmpresa' => $empresaId,
             'modelosDisponiveis' => $modelosDisponiveis,
         ]);

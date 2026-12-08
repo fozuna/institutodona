@@ -228,7 +228,7 @@ class PlanoAcaoController extends BaseController
     public function create(): void
     {
         $this->requireClienteAdminAccess();
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $selectedCliente = isset($_GET['cliente']) ? (int)$_GET['cliente'] : null;
         $statusFilters = $_GET['status'] ?? [];
         if (!is_array($statusFilters)) {
@@ -529,7 +529,7 @@ class PlanoAcaoController extends BaseController
             echo 'Ferramenta de importação desativada.';
             return;
         }
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $this->render('planoacao/import', [
             'clientes' => $clientes,
             'alreadyRun' => $alreadyRun,

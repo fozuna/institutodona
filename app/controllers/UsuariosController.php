@@ -72,7 +72,7 @@ class UsuariosController extends BaseController
     public function create(): void
     {
         $this->requireClienteAdminAccess();
-        $clientes = $this->clientes->all();
+        $clientes = $this->clientes->allActive();
         $consultores = self::canManageConsultorLinks() ? $this->consultores->all() : [];
         $this->render('usuarios/create', [
             'clientes' => $clientes,

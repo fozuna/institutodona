@@ -55,7 +55,7 @@ class CronogramaController extends BaseController
     public function create(): void
     {
         $this->requireClienteAdminAccess();
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $pref = (int)($_GET['id_cliente'] ?? 0);
         $this->render('cronograma/create', ['clientes' => $clientes, 'pref' => $pref]);
     }
@@ -251,7 +251,7 @@ class CronogramaController extends BaseController
     public function selectCliente(): void
     {
         $this->requireClienteAdminAccess();
-        $clientes = (new ClienteModel())->all();
+        $clientes = (new ClienteModel())->allActive();
         $this->render('cronograma/select_cliente', ['clientes' => $clientes]);
     }
 

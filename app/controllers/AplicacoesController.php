@@ -25,7 +25,7 @@ class AplicacoesController extends BaseController
         $funModel = new FuncaoModel();
         $metodologias = $cliente ? $metModel->byCliente($cliente) : $metModel->all();
         $funcoes = $cliente ? $funModel->allByCliente($cliente) : [];
-        $clientes = (new \App\Models\ClienteModel())->all();
+        $clientes = (new \App\Models\ClienteModel())->allActive();
         $this->render('aplicacoes/create', [
             'cliente' => $cliente,
             'clientes' => $clientes,

@@ -43,7 +43,7 @@ class PessoasModelosController extends BaseController
         $empresaId = (int)($this->resolveScopedClienteId((int)($_GET['empresa_id'] ?? 0) ?: null) ?? 0);
         $this->render('pessoas/modelos/create', [
             'pageTitle' => 'Novo Modelo de Avaliação',
-            'clientes' => $this->clientes->all(),
+            'clientes' => $this->clientes->allActive(),
             'selectedEmpresa' => $empresaId,
         ]);
     }
