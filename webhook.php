@@ -1,6 +1,11 @@
 <?php
 
-$secret = 'd2QeaBbq0YXdgTaQDGWGP0HzVGuEa05S';
+// O token NAO fica mais no repositorio: vem da variavel de ambiente DEPLOY_WEBHOOK_TOKEN
+// (ou do .env, carregado por app/autoload.php). Sem a variavel o endpoint fica DESATIVADO
+// (503) e nenhum comando de deploy e executado.
+require_once __DIR__ . '/app/autoload.php';
+
+$secret = (string)getenv('DEPLOY_WEBHOOK_TOKEN');
 
 function runDeployCommand(string $repoDir, string $command): array
 {
@@ -20,7 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit('Método não permitido');
 }
 
-if (!isset($_GET['token']) || $_GET['token'] !== $secret) {
+if ($secret === '') {
+    http_response_code(503);
+    exit('Webhook de deploy desativado (DEPLOY_WEBHOOK_TOKEN nao configurado).');
+}
+
+if (!isset($_GET['token']) || !hash_equals($secret, (string)$_GET['token'])) {
     http_response_code(403);
     exit('Acesso negado');
 }

@@ -72,6 +72,9 @@ jobs:
           if [ $falhas -gt 0 ]; then printf "Falharam:$lista\n"; exit 1; fi
   deploy:
     needs: validate
+    # Publicacao manual: o push em main apenas VALIDA (testes). O disparo do deploy exige
+    # workflow_dispatch explicito, para que um push nunca aciona a publicacao sozinho.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check secret
