@@ -21,7 +21,7 @@ function runExportProbe(string $route, string $role, array $allowedClientIds, st
     $outFile = tempnam($scratch, 'export_probe_out_');
     $errFile = tempnam($scratch, 'export_probe_err_');
     $probe = __DIR__ . '/helpers/export_planos_probe.php';
-    $cmd = 'php ' . escapeshellarg($probe) . ' '
+    $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($probe) . ' '
         . escapeshellarg($route) . ' '
         . escapeshellarg($role) . ' '
         . escapeshellarg(implode(',', $allowedClientIds)) . ' '
@@ -201,7 +201,7 @@ ok('Cliente Admin tentando informar outra empresa na URL é bloqueado com 404 oc
 // gate genérico de tenant do framework (routeClienteCandidate() reconhece "cliente_id" tanto
 // em GET quanto em POST).
 $probeGate = __DIR__ . '/helpers/access_gate_probe.php';
-$cmdPost = 'php ' . escapeshellarg($probeGate) . ' '
+$cmdPost = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($probeGate) . ' '
     . escapeshellarg('planoacao/export') . ' POST cliente_admin '
     . escapeshellarg((string)$clienteAId) . ' '
     . escapeshellarg('cliente_id=' . $clienteCId);

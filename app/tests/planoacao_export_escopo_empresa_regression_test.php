@@ -54,7 +54,7 @@ ok('Criou matriz e filial com um plano cada');
 function exportarPlanilha(string $query): string
 {
     $out = tempnam(sys_get_temp_dir(), 'exp_escopo_');
-    $cmd = 'php ' . escapeshellarg(__DIR__ . '/helpers/export_planos_probe.php') . ' planoacao/export instituto ' . escapeshellarg('') . ' ' . escapeshellarg($query) . ' > ' . escapeshellarg($out) . ' 2> /dev/null';
+    $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/helpers/export_planos_probe.php') . ' planoacao/export instituto ' . escapeshellarg('') . ' ' . escapeshellarg($query) . ' > ' . escapeshellarg($out) . ' 2> ' . (PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null');
     exec($cmd);
     $body = (string)file_get_contents($out);
     @unlink($out);
