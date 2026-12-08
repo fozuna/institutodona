@@ -1,4 +1,4 @@
-# Painel de entregas — ciclo de 08/12/2026 (atualizado na fase P4)
+# Painel de entregas — ciclo de 08/12/2026 (atualizado na fase P5.1)
 
 Estado: **homologado tecnicamente no ambiente local**. Nada foi publicado em produção, nenhuma migration foi executada em produção, nenhum dado real foi alterado, o webhook não foi usado.
 
@@ -18,6 +18,21 @@ Bateria de interface HTTP autenticada (`app/tests/e2e/p4_ui_http_e2e.php`, servi
 - Origem exata de "O sistema não pode encontrar o caminho especificado": os testes montavam o comando com `2> /dev/null`, que não existe no `cmd.exe` do Windows. Reproduzido idêntico no baseline `718da73` (worktree isolado) → **preexistente e ambiental, não é regressão** (arquivos não tocados no ciclo).
 - Segunda causa: os processos filhos usavam `php` do PATH, cujo `php.ini` (XAMPP) tinha `;extension=zip` comentado → o filho não gerava XLSX.
 - Correção: (1) ZIP habilitado no `php.ini` desta máquina (backup em `php.ini.bak-p4`); (2) testes tornados portáveis (`PHP_BINARY` e dispositivo nulo por SO), sem alterar assertions — commit `7cbda12`.
+
+## Fase P5.1 — preparação final para produção (08/12/2026)
+
+Nada foi publicado, nenhum `push`, nenhuma migration executada em produção, nenhum dado real alterado, webhook não utilizado.
+
+| Entrega | Commit | Resultado |
+|---|---|---|
+| Desempenho: fim do N+1 do catálogo (departamentos/setores/funções) | `e4b6b94` | `treinamentos/dashboard` 67,4 s / 11.593 consultas → 0,7 s / 68; `manuais/create` 1.821 s / 23.067 consultas → 0,7–1,5 s / 16 (base local de 3.843 clientes). Saída idêntica; teste de equivalência `catalogo_batch_equivalencia_test`. |
+| Contraste mobile (Indicadores, claro e escuro) | `1c8ce9b` | 1 violação real corrigida (`text-red-700` no escuro, 2,74:1); 0 violações em index, painel, criar e histórico a 390 px. |
+| Webhook sem token versionado; push em `main` não dispara deploy | `f694439` | `webhook.php` lê `DEPLOY_WEBHOOK_TOKEN` (503 sem ela); job `deploy` do workflow só em `workflow_dispatch`. |
+| SQL manual das migrations do ciclo (8) | `f694439` | `docs/deploy-migrations-ciclo-2026-12-manual.sql`, com verificação antes de cada registro em `schema_migrations`. |
+
+Testes finais (PHP com ZIP): suíte completa `app/tests/*.php` = 212 scripts → **211 aprovados, 1 falha ambiental** (`pessoas_feedbacks_http_smoke`: o teste sobe o próprio `php -S` com sintaxe de shell POSIX; no Windows ora ignora, ora trava, ora recebe 404 de outro processo. Rota verificada manualmente: HTTP 302 para o login, idêntico no código-base anterior). Bateria HTTP autenticada dos quatro módulos P3 (`app/tests/e2e/p4_ui_http_e2e.php`): **49 verificações, 0 falhas**.
+
+A base local tem **3.843 clientes** (≈3.300 são resíduos de fixtures dos testes), não 526; os tempos acima valem para essa base mais pesada.
 
 ## Homologação dos 15 itens
 
@@ -43,6 +58,6 @@ Observação de escopo: o perfil `cliente` não tem o módulo Biblioteca (acesso
 
 ## Achados não introduzidos pelo ciclo (preexistentes)
 
-- **Desempenho com muitos clientes:** com a base local (526 clientes), `manuais/create` (instituto) estoura 120 s e `treinamentos/dashboard` leva ~70 s. Causa: laços N+1 por cliente (`DepartamentoModel::allByCliente` executa DDL/`INSERT IGNORE … SELECT` a cada chamada; `TreinamentosController::setorOptions` ~66 s). Código não alterado no ciclo. Medir o tamanho da base de produção antes do deploy; se for comparável, tratar como pendência de desempenho (fora do escopo aprovado).
-- **Segredo versionado:** `webhook.php` contém o token do webhook em texto no repositório. Recomenda-se rotacioná-lo e movê-lo para variável de ambiente (não alterado aqui; fora do escopo).
+- **[RESOLVIDO na P5.1, `e4b6b94`] Desempenho com muitos clientes:** com a base local (526 clientes), `manuais/create` (instituto) estoura 120 s e `treinamentos/dashboard` leva ~70 s. Causa: laços N+1 por cliente (`DepartamentoModel::allByCliente` executa DDL/`INSERT IGNORE … SELECT` a cada chamada; `TreinamentosController::setorOptions` ~66 s). Código não alterado no ciclo. Medir o tamanho da base de produção antes do deploy; se for comparável, tratar como pendência de desempenho (fora do escopo aprovado).
+- **[PREPARADO na P5.1, `f694439`; revogação pendente] Segredo versionado:** `webhook.php` contém o token do webhook em texto no repositório. Recomenda-se rotacioná-lo e movê-lo para variável de ambiente (não alterado aqui; fora do escopo).
 - **Deploy executa `git reset --hard` + `git clean -fd` + migrations automáticas** (webhook e `docker-entrypoint.sh`): um push para `origin/main` aciona migrations em produção. Por isso nada foi enviado.
