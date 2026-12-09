@@ -34,12 +34,21 @@ $gapB = s05_ins($pdo, 'pessoas_gaps', ['empresa_id' => $eB, 'colaborador_id' => 
 // ---- servidor embutido ----
 $root = realpath(__DIR__ . '/../../public_html');
 $port = random_int(20000, 45000);
-$env = ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'DB_CHARSET', 'APP_BASE_URL'];
-$envStr = '';
-foreach ($env as $k) { if (getenv($k) !== false) { $envStr .= $k . '=' . escapeshellarg((string)getenv($k)) . ' '; } }
 $log = tempnam(sys_get_temp_dir(), 's051srv_');
-$pid = (int)shell_exec($envStr . 'php -S 127.0.0.1:' . $port . ' -t ' . escapeshellarg($root) . ' ' . escapeshellarg($root . '/router.php') . ' > ' . escapeshellarg($log) . ' 2>&1 & echo $!');
-register_shutdown_function(static function () use ($pid, $log) { if ($pid > 0) { @exec('kill ' . $pid . ' 2>/dev/null'); } @unlink($log); });
+// proc_open com argv em array: portável (Windows e Linux), sem shell, sem "&"/"echo $!".
+// O ambiente (DB_*, APP_BASE_URL) é herdado do processo atual (env = null).
+$proc = proc_open(
+    [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root, $root . '/router.php'],
+    [0 => ['pipe', 'r'], 1 => ['file', $log, 'w'], 2 => ['file', $log, 'a']],
+    $pipes
+);
+if (!is_resource($proc)) { echo "SKIP: não foi possível iniciar o servidor embutido do PHP neste ambiente
+"; exit(0); }
+register_shutdown_function(static function () use ($proc, $pipes, $log) {
+    foreach ($pipes as $p) { if (is_resource($p)) { @fclose($p); } }
+    if (is_resource($proc)) { @proc_terminate($proc); @proc_close($proc); }
+    @unlink($log);
+});
 $base = "http://127.0.0.1:{$port}/index.php";
 $up = false;
 for ($i = 0; $i < 40; $i++) { usleep(100000); if (@fsockopen('127.0.0.1', $port)) { $up = true; break; } }
@@ -114,6 +123,8 @@ $store = http($base . '?route=pessoas/feedbackCreate', $jar, [
     'impacto' => 'Atrasou a decisão da diretoria <script>alert(2)</script>.', 'orientacao' => 'Alinhar prazos com antecedência.',
     'proximo_passo' => 'Revisar o cronograma na próxima reunião.',
     'data_feedback' => '2026-09-27',
+    // Campo oculto que o formulário real da Central envia (views/pessoas/historico/colaborador.php).
+    'voltar_para' => 'index.php?route=pessoas/colaboradorHistorico&id=' . $F['a1'] . '#novo-feedback',
 ]);
 if ($store['code'] !== 302 || !str_contains($store['location'], 'pessoas/colaboradorHistorico')) { failFast('Registrar Feedback deveria voltar para a Central do Colaborador (destino contextual)'); }
 $novoId = (int)$pdo->query("SELECT id FROM pessoas_feedbacks WHERE colaborador_id = " . (int)$F['a1'] . " ORDER BY id DESC LIMIT 1")->fetchColumn();
