@@ -61,3 +61,13 @@ Observação de escopo: o perfil `cliente` não tem o módulo Biblioteca (acesso
 - **[RESOLVIDO na P5.1, `e4b6b94`] Desempenho com muitos clientes:** com a base local (526 clientes), `manuais/create` (instituto) estoura 120 s e `treinamentos/dashboard` leva ~70 s. Causa: laços N+1 por cliente (`DepartamentoModel::allByCliente` executa DDL/`INSERT IGNORE … SELECT` a cada chamada; `TreinamentosController::setorOptions` ~66 s). Código não alterado no ciclo. Medir o tamanho da base de produção antes do deploy; se for comparável, tratar como pendência de desempenho (fora do escopo aprovado).
 - **[PREPARADO na P5.1, `f694439`; revogação pendente] Segredo versionado:** `webhook.php` contém o token do webhook em texto no repositório. Recomenda-se rotacioná-lo e movê-lo para variável de ambiente (não alterado aqui; fora do escopo).
 - **Deploy executa `git reset --hard` + `git clean -fd` + migrations automáticas** (webhook e `docker-entrypoint.sh`): um push para `origin/main` aciona migrations em produção. Por isso nada foi enviado.
+
+## Fase P5.2 — Publicação controlada em produção
+
+- **Commit publicado:** `6794f052349210a8eb0e871e4c73a3da33c69f24` (merge `--ff-only` de `718da73`), em 2026-12-09 13:24:08 UTC (09:24 em Campo Grande).
+- **Migrations:** 8 aplicadas e verificadas ANTES do código; produção com 96 registradas, 0 pendentes, 0 divergências de checksum.
+- **Backup:** `/home/donaconsultorias/backups/p52_20261209T124216Z_718da73` (dump completo, aplicação, não rastreados, 13 logos, configuração, SHA256SUMS, RECUPERACAO.txt) + complemento pré-merge (dump e arquivos novos de `storage/`).
+- **Testes:** suíte local 212/212. A CI do GitHub não executou: o workflow "EasyPanel Deploy" está desativado manualmente no repositório (nenhum deploy automático possível).
+- **Produção (FPM 8.5.13):** home e login 200; CSS/JS 200; sem erros 5xx e sem novas entradas no log de erros do PHP; Dompdf e XLSX validados; lote de catálogo (63 dep., 167 setores, 536 funções, 17 clientes) em 0,019 s; 13 logos preservados.
+- **Item 11:** Congonhas e Monlevade corretos; "Filial nova 1/2" aguardam confirmação do cliente (sem alteração de dados).
+- **Limitações:** testes autenticados (Manuais, Treinamentos, Indicadores, rodapé logado) não executados — sem credencial autorizada e sem criar registros na base real.
